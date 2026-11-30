@@ -99,7 +99,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
 .dlg-body li{margin:.25em 0}
 .dlg-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--border)}
 label.f{display:block;font-weight:600;font-size:.88rem;margin:10px 0 4px}
-input[type=text],input[type=password],textarea{width:100%;font:inherit;font-size:.92rem;padding:9px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+input[type=text],input[type=password],input[type=date],textarea{width:100%;font:inherit;font-size:.92rem;padding:9px 11px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
 textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.8rem}
 .seg{display:flex;gap:6px;margin:4px 0 8px}
 .seg button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
@@ -113,6 +113,14 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
 .choice small{display:block;color:var(--muted)}
 .summary{background:var(--surface-2);border-radius:10px;padding:10px 12px;margin:10px 0 0;font-size:.88rem}
 .summary b{display:block;font-size:.98rem}
+.buds{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.pill.bud{background:var(--accent-soft);color:var(--accent)}
+.pill.bud.me{background:var(--ok-soft);color:var(--ok)}
+.bud-list{list-style:none;padding:0;margin:6px 0;display:grid;gap:8px}
+.bud-list li{display:flex;align-items:center;gap:8px;background:var(--surface-2);border-radius:10px;padding:8px 10px}
+.bud-list .nm{flex:1;min-width:0}
+h3.sec{font-size:.95rem;margin:18px 0 4px}
+.syncbar .ic{flex:none;font-size:1rem;line-height:1}
 </style>
 </head>
 <body>
@@ -129,6 +137,7 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
   <section class="updbar" id="updbar" hidden aria-live="polite"></section>
   <section class="checklist" id="checklist" hidden aria-labelledby="cl-h"></section>
   <div class="syncbar" id="syncbar"><span class="dot" aria-hidden="true"></span><span class="txt" id="sync-txt"></span><button type="button" class="btn sm" id="sync-btn">Set up</button></div>
+  <div class="syncbar" id="buddybar" hidden><span class="ic" aria-hidden="true">👥</span><span class="txt" id="buddy-txt"></span><button type="button" class="btn sm" id="buddy-btn">Buddies</button></div>
   <ul class="list" id="list"></ul>
   <p class="note small muted" id="empty" hidden></p>
   <button type="button" class="add" id="add-deck"><span class="plus" aria-hidden="true">+</span><span>Add a deck<small>Paste the deck JSON an AI made, or choose a saved .html file. It goes live here in about a minute.</small></span></button>
@@ -148,6 +157,12 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
   <div class="dlg-head"><h2 id="new-h">Get your own UnChalked</h2><button type="button" class="x" data-close aria-label="Close">✕</button></div>
   <div class="dlg-body" id="new-body"></div>
   <div class="dlg-foot"><button type="button" class="btn" data-close>Close</button><a class="btn primary" id="new-tpl" target="_blank" rel="noopener" href="#">Use this template</a></div>
+</div></dialog>
+
+<dialog id="dlg-buddy" aria-labelledby="bud-h"><div class="dlg">
+  <div class="dlg-head"><h2 id="bud-h">Study buddies</h2><button type="button" class="x" data-close aria-label="Close">✕</button></div>
+  <div class="dlg-body" id="bud-body"></div>
+  <div class="dlg-foot"><button type="button" class="btn primary" data-close>Done</button></div>
 </div></dialog>
 
 <dialog id="dlg-add" aria-labelledby="add-h"><div class="dlg">
@@ -175,7 +190,7 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
     return DEFAULT_REPO;
   }
   var REPO = repoName(), BRANCH = 'main';
-  var LAUNCHER_VERSION = '1.2';
+  var LAUNCHER_VERSION = '1.3';
   var UPSTREAM = (function () { var q = new URLSearchParams(location.search).get('upstream'); return q && LOCAL_OK.test(q) ? q : 'https://unchalked.github.io/unchalked/'; })();   /* the UnChalked template this site follows for updates */
   var IS_UPSTREAM = REPO.toLowerCase() === 'unchalked/unchalked' || new URL('./', location.href).href === UPSTREAM;
   $('repo-link').href = 'https://github.com/' + REPO;
@@ -302,6 +317,7 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
         if (i.terms) parts.push(plural(i.terms, 'term'));
         if (i.questions) parts.push(plural(i.questions, 'question'));
         if (parts.length) a.appendChild(el('p', 'counts', parts.join(' · ')));
+        var bud = i.id ? budRow(i.id) : null; if (bud) a.appendChild(bud);
       }
       var row = el('div', 'row');
       if (pending[r.f.name]) row.appendChild(el('span', 'pill new', 'Publishing… about a minute'));
@@ -392,13 +408,14 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
       return r.text().then(function (t) { var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {} return { status: r.status, json: j }; });
     }, function () { return { status: 0, json: null }; });
   }
-  function findGist(token) {
+  function findGist(token) { return findGistBy(token, function (g) { return g.description === GIST_DESC || (g.files && Object.prototype.hasOwnProperty.call(g.files, GIST_META)); }); }
+  function findGistBy(token, test) {
     var hits = [];
     function page(n) {
       return gh('/gists?per_page=100&page=' + n, { token: token }).then(function (r) {
         if (r.status !== 200) return r.status;
         var list = Array.isArray(r.json) ? r.json : [];
-        list.forEach(function (g) { if (g && g.id && (g.description === GIST_DESC || (g.files && Object.prototype.hasOwnProperty.call(g.files, GIST_META)))) hits.push(g); });
+        list.forEach(function (g) { if (g && g.id && test(g)) hits.push(g); });
         if (list.length >= 100 && n < 3) return page(n + 1);
         return 200;
       });
@@ -410,13 +427,32 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
   }
 
   /* ---------- sync bar + token dialog ---------- */
+  /* ---------- token expiry (v1.3): GitHub doesn't let web pages read a token's expiry, so we keep the date the person entered ---------- */
+  function isoDay(t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function dayEnd(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); if (!m) return 0; var t = new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 0).getTime(); return isFinite(t) ? t : 0; }
+  function daysLeft(c) { if (!c || !(+c.expiresAt > 0)) return null; var x = new Date(+c.expiresAt), t = new Date(); x.setHours(12, 0, 0, 0); t.setHours(12, 0, 0, 0); return Math.round((x - t) / 864e5); }   /* calendar days: 0 = expires today */
+  function longDate(t) { return new Date(t).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }); }
+  function patchSync(patch) { var c = syncCfg(); if (!c) return; Object.keys(patch).forEach(function (k) { if (patch[k] == null) delete c[k]; else c[k] = patch[k]; }); try { localStorage.setItem(SYNC, JSON.stringify(c)); } catch (e) {} }
+  function expiryField(id, val) {
+    return '<label class="f" for="' + id + '">Token expires on</label><input type="date" id="' + id + '" value="' + esc(val) + '" style="max-width:12em">' +
+      '<p class="tiny muted" style="margin:2px 0 0">For a reminder before it runs out. GitHub doesn’t let web pages read this date; the token form fills in 1 year from today, and GitHub shows the real date on the token’s page.</p>';
+  }
+  var syncRenew = false;
   function renderSync() {
-    var c = syncCfg(), bar = $('syncbar'), last = 0;
+    var c = syncCfg(), bar = $('syncbar'), last = 0, n = daysLeft(c);
     if (c && c.lastSyncAt) Object.keys(c.lastSyncAt).forEach(function (k) { var t = +c.lastSyncAt[k]; if (t > last) last = t; });
-    bar.className = 'syncbar' + (c ? (c.lastError ? ' err' : ' on') : '');
-    $('sync-txt').innerHTML = c ? '<b>Sync on</b>' + (c.login ? ' as ' + esc(c.login) : '') + ' · ' + (c.lastError ? 'needs attention: open a deck’s Settings' : last ? 'last synced ' + esc(ago(last)) : 'syncs when you open a deck')
-      : '<b>Sync off</b> · progress stays in this browser';
-    $('sync-btn').textContent = c ? 'Token' : 'Set up';
+    syncRenew = !!c && (c.lastError === 'auth' || (n != null && n <= 14));
+    bar.className = 'syncbar' + (c ? (c.lastError || syncRenew ? ' err' : ' on') : '');
+    var txt;
+    if (!c) txt = '<b>Sync off</b> · progress stays in this browser';
+    else if (c.lastError === 'auth') txt = '<b>Sync paused</b> · GitHub rejected the token (expired?). Progress still saves in this browser.';
+    else if (syncRenew) txt = '<b>Sync on</b> · your token ' + (n < 0 ? 'may have expired' : n === 0 ? 'expires today' : 'expires in ' + plural(n, 'day')) + '. Make a new one so sync doesn’t pause.';
+    else txt = '<b>Sync on</b>' + (c.login ? ' as ' + esc(c.login) : '') + ' · ' + (c.lastError ? 'needs attention: open a deck’s Settings' : last ? 'last synced ' + esc(ago(last)) : 'syncs when you open a deck') +
+      (n == null ? ' · <button type="button" class="linkbtn" id="sync-exp-set">set an expiry reminder</button>' : '');
+    $('sync-txt').innerHTML = txt;
+    $('sync-btn').textContent = c ? (syncRenew ? 'Renew' : 'Token') : 'Set up';
+    var es = $('sync-exp-set'); if (es) es.onclick = function () { openToken(false); var f = $('tok-exp-edit'); if (f) f.focus(); };
+    renderBuddyBar();
   }
   function tokenLink() {
     var owner = REPO.split('/')[0];
@@ -428,22 +464,31 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
     if (c && !replacing) {
       body.innerHTML = '<p>Connected as <b>' + esc(c.login || 'your GitHub account') + '</b> in this browser.</p>' +
         '<p class="small muted">This one token syncs progress for every deck on this site and lets you add decks here. It stays in this browser and is only sent to GitHub.</p>' +
-        '<p class="small muted">To use it on another device or in the home-screen app, paste the same token there once.</p><div id="tok-msg"></div>';
+        '<p class="small muted">To use it on another device or in the home-screen app, paste the same token there once.</p>' +
+        expiryField('tok-exp-edit', c.expiresAt ? isoDay(+c.expiresAt) : '') + '<p class="small" id="tok-exp-line" style="margin:6px 0 0"></p><div id="tok-msg"></div>';
       foot.innerHTML = '<button type="button" class="btn danger" id="tok-remove">Remove from this browser</button><button type="button" class="btn" id="tok-replace">Use a different token</button><button type="button" class="btn primary" data-close>Done</button>';
       $('tok-replace').onclick = function () { openToken(true); };
+      var expLine = function () {
+        var cc = syncCfg(), n = daysLeft(cc), el2 = $('tok-exp-line'); if (!el2) return;
+        el2.innerHTML = n == null ? '' : n < 0 ? '<b>That date has passed.</b> If sync stopped, tap <b>Use a different token</b> and connect a new one.' :
+          'Expires ' + esc(longDate(+cc.expiresAt)) + ' (in ' + plural(n, 'day') + ').' + (n <= 14 ? ' <b>Renew soon:</b> make a new token, then tap Use a different token. Your progress is safe either way.' : '');
+      };
+      expLine();
+      $('tok-exp-edit').onchange = function () { var t = dayEnd(this.value); patchSync({ expiresAt: t || null }); expLine(); renderSync(); };
       $('tok-remove').onclick = function () {
         if (!confirm('Remove the token from this browser? Sync stops here. Your Gist and all your progress stay.')) return;
         try { localStorage.removeItem(SYNC); } catch (e) {}
         renderSync(); openToken(false);
       };
     } else {
-      body.innerHTML = '<p>One GitHub token turns on <b>sync across devices</b> and <b>adding decks from here</b>.</p>' +
+      body.innerHTML = (c ? '<p class="small"><b>New token:</b> your progress, your sync Gist and your decks all stay; only the token changes.</p>' : '') + '<p>One GitHub token turns on <b>sync across devices</b> and <b>adding decks from here</b>.</p>' +
         '<ol class="small"><li><a href="' + esc(tokenLink()) + '" target="_blank" rel="noopener noreferrer">Open GitHub’s token form</a> (name, a 1-year expiration and both permissions are filled in).</li>' +
         '<li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b>' + esc(REPO.split('/')[1]) + '</b>.</li>' +
         '<li>Check the permissions: <b>Contents: Read and write</b> and <b>Gists: Read and write</b>.</li>' +
         '<li><b>Generate token</b>, copy it, and paste it below.</li></ol>' +
         '<label class="f" for="tok-in">Token</label><input type="password" id="tok-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">' +
-        '<p class="tiny muted">Treat it like a password. It is saved only in this browser and sent only to api.github.com.</p><div id="tok-msg"></div>';
+        expiryField('tok-exp', isoDay(Date.now() + 365 * 864e5)) +
+        '<p class="tiny muted">Treat the token like a password. It is saved only in this browser and sent only to api.github.com.</p><div id="tok-msg"></div>';
       foot.innerHTML = (c ? '<button type="button" class="btn" id="tok-back">Back</button>' : '') + '<button type="button" class="btn primary" id="tok-go">Connect</button>';
       if (c) $('tok-back').onclick = function () { openToken(false); };
       $('tok-go').onclick = connect;
@@ -454,7 +499,7 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
   }
   function msg(id, kind, html) { var m = $(id); if (m) m.innerHTML = html ? '<div class="msg ' + kind + '">' + html + '</div>' : ''; }
   function connect() {
-    var tok = ($('tok-in').value || '').trim(), go = $('tok-go');
+    var tok = ($('tok-in').value || '').trim(), go = $('tok-go'), exp = dayEnd(($('tok-exp') || {}).value);
     if (tok.length < 20 || /\s/.test(tok)) { msg('tok-msg', 'bad', 'That doesn’t look like a whole GitHub token. Copy it again and paste it here.'); return; }
     go.disabled = true; msg('tok-msg', 'warn', 'Checking the token…');
     var login = '';
@@ -468,8 +513,10 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
       if (g.status !== 200) throw new Error('Couldn’t check your Gists (' + (g.status || 'offline') + '). Try again.');
       var prev = syncCfg();
       var cfg = { token: tok, gistId: g.id, login: login, lastSyncAt: prev && prev.login === login && prev.lastSyncAt ? prev.lastSyncAt : {}, lastError: '' };
+      if (exp) cfg.expiresAt = exp;
+      if (!prev || prev.login !== login) { try { localStorage.removeItem(ME); localStorage.removeItem(BL); localStorage.removeItem(BC); } catch (e2) {} }   /* a different GitHub account: forget the old account's buddy card and list */
       try { localStorage.setItem(SYNC, JSON.stringify(cfg)); } catch (e) { throw new Error('This browser wouldn’t save the token (private browsing?).'); }
-      renderSync(); refreshBranch();
+      renderSync(); refreshBranch(); buddySync(true);
       openToken(false);
       msg('tok-msg', 'ok', 'Connected as <b>' + esc(login) + '</b>. ' + (g.id ? 'Found your sync Gist; ' : 'Your first deck you open will create the sync Gist; ') + 'every deck on this site will sync in this browser.');
     }).catch(function (e) { msg('tok-msg', 'bad', e.message); }).then(function () { if ($('tok-go')) $('tok-go').disabled = false; });
@@ -477,6 +524,243 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
   function refreshBranch() {
     var c = syncCfg(); if (!c) return;
     gh('/repos/' + REPO, { token: c.token }).then(function (r) { if (r.status === 200 && r.json && r.json.default_branch) BRANCH = r.json.default_branch; });
+  }
+
+
+  /* ---------- study buddies (v1.3) ----------
+     Sharing on = a separate secret Gist in your account holding one small "buddy card": the name you pick and, per deck,
+     % mastered, day streak and when you last studied (decks keep it current after each sync). Your buddy code is that
+     Gist's ID. Your buddy list lives in your private sync Gist, so every device sees it. Buddy cards are other people's
+     data: validated, length-capped and only ever shown as text. */
+  var BUDDY_DESC = 'UnChalked study buddy card (shared with your study buddies)', BUDDY_FILE = 'unchalked-buddy.json', BUDDY_LIST_FILE = 'unchalked-buddies.json';
+  var ME = 'studytool:buddy', BL = 'studytool:buddies', BC = 'studytool:buddycards', GID = /^[0-9a-f]{20,40}$/i;
+  function jget(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function jset(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+  function myCard() { var b = jget(ME, {}); return b && typeof b === 'object' && !Array.isArray(b) ? b : {}; }
+  function setMyCard(patch) { jset(ME, Object.assign(myCard(), patch)); }
+  function buddyList() { var l = jget(BL, {}); return l && Array.isArray(l.list) ? l : { list: [] }; }
+  function cleanList(x) { var seen = {}; return (x && Array.isArray(x.list) ? x.list : []).filter(function (b) { if (!b || !GID.test(String(b.id || '')) || seen[b.id]) return false; seen[b.id] = 1; return true; }).slice(0, 50).map(function (b) { return { id: String(b.id).toLowerCase(), name: String(b.name || 'Buddy').slice(0, 40), addedAt: +b.addedAt || 0 }; }); }
+  function codeFrom(text) {
+    var s = String(text || ''), m = s.match(/ucb-([0-9a-f]{20,40})/i) || s.match(/gist\.github\.com\/(?:[\w-]+\/)?([0-9a-f]{20,40})/i) || s.trim().match(/^([0-9a-f]{20,40})$/i);
+    return m ? m[1].toLowerCase() : '';
+  }
+  function cleanCard(card) {
+    if (!card || typeof card !== 'object' || card.app !== 'unchalked-buddy') return null;
+    var num = function (v, max) { v = +v; return isFinite(v) && v >= 0 ? Math.min(v, max) : 0; };
+    var out = { name: String(card.name || 'Buddy').slice(0, 40), share: card.share === true, updatedAt: num(card.updatedAt, 4e12), decks: {} };
+    if (out.share && card.decks && typeof card.decks === 'object') Object.keys(card.decks).slice(0, 200).forEach(function (k) {
+      var d = card.decks[k]; if (!d || typeof d !== 'object') return;
+      out.decks[String(k).slice(0, 64)] = { title: String(d.title || '').slice(0, 120), pct: Math.round(num(d.pct, 100)), days: Math.floor(num(d.days, 999)), lastAt: num(d.lastAt, 4e12) };
+    });
+    return out;
+  }
+  function readCard(id, token) {
+    return gh('/gists/' + id, { token: token }).then(function (r) {
+      if (r.status !== 401 && r.status !== 403) return r;
+      return fetch(GH + '/gists/' + id, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json' } }).then(function (a) {   /* a token that may not read others' Gists: a secret Gist is readable by its ID alone */
+        return a.text().then(function (t) { var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {} return { status: a.status, json: j }; });
+      }, function () { return r; });
+    }).then(function (r) {
+      if (r.status !== 200) return { status: r.status, card: null };
+      var f = r.json && r.json.files && r.json.files[BUDDY_FILE], c = null;
+      try { c = f && typeof f.content === 'string' ? JSON.parse(f.content) : null; } catch (e) { c = null; }
+      return { status: 200, card: c };
+    });
+  }
+  function writeCard(token, id, card) { var files = {}; files[BUDDY_FILE] = { content: JSON.stringify(card) }; return gh('/gists/' + id, { method: 'PATCH', token: token, body: { files: files } }); }
+  function localSummary(id) { var s = jget('studytool:' + id + ':summary', null); return s && typeof s === 'object' ? s : null; }
+  function gistErr(r) { return r.status === 401 ? 'GitHub rejected the token (expired?). Tap Token at the top and connect a new one.' : r.status === 403 || r.status === 404 ? 'This token can’t use Gists. On GitHub, edit the token and add <b>Gists: Read and write</b>.' : r.status ? 'GitHub answered with an error (' + r.status + '). Try again.' : 'Couldn’t reach GitHub. Check your connection.'; }
+
+  /* the buddy list: a file in your private sync Gist (made here if no deck has made it yet) */
+  function syncGistId(cfg, create) {
+    if (cfg.gistId) return Promise.resolve(cfg.gistId);
+    return findGist(cfg.token).then(function (g) {
+      if (g.id) { patchSync({ gistId: g.id }); cfg.gistId = g.id; return g.id; }
+      if (!create) return '';
+      var files = {}; files[GIST_META] = { content: JSON.stringify({ app: 'study-tool', schema: 1 }) };
+      return gh('/gists', { method: 'POST', token: cfg.token, body: { description: GIST_DESC, public: false, files: files } }).then(function (r) {
+        if (r.status !== 201 || !r.json || !r.json.id) throw new Error(gistErr(r));
+        patchSync({ gistId: r.json.id }); cfg.gistId = r.json.id; return r.json.id;
+      });
+    });
+  }
+  function loadList(cfg, create) {   /* -> {id, list}, or null when it couldn't be read */
+    return syncGistId(cfg, create).then(function (gid) {
+      if (!gid) return { id: '', list: [] };
+      return gh('/gists/' + gid, { token: cfg.token }).then(function (r) {
+        if (r.status === 404) { patchSync({ gistId: '' }); cfg.gistId = ''; return create ? loadList(cfg, true) : null; }
+        if (r.status !== 200) { if (create) throw new Error(gistErr(r)); return null; }
+        var f = r.json && r.json.files && r.json.files[BUDDY_LIST_FILE], x = null;
+        try { x = f && typeof f.content === 'string' ? JSON.parse(f.content) : null; } catch (e) { x = null; }
+        return { id: gid, list: cleanList(x) };
+      });
+    });
+  }
+  function changeList(fn) {   /* read, change, write: another device may have changed the list meanwhile */
+    var cfg = syncCfg();
+    return loadList(cfg, true).then(function (got) {
+      var list = fn(got.list), files = {};
+      files[BUDDY_LIST_FILE] = { content: JSON.stringify({ app: 'unchalked-buddies', v: 1, list: list }) };
+      return gh('/gists/' + got.id, { method: 'PATCH', token: cfg.token, body: { files: files } }).then(function (r) {
+        if (r.status !== 200) throw new Error(gistErr(r));
+        jset(BL, { list: list, syncedAt: Date.now() }); return list;
+      });
+    });
+  }
+  var budBusy = false;
+  function buddySync(force) {
+    var cfg = syncCfg(); if (!cfg || IS_UPSTREAM || budBusy) return Promise.resolve();
+    budBusy = true;
+    var now = Date.now(), me = myCard(), chain = Promise.resolve();
+    if (!GID.test(me.gistId || '') && (force || !me.checkedAt || now - me.checkedAt > 12 * 3600e3)) chain = chain.then(function () {   /* sharing turned on from another device? */
+      return findGistBy(cfg.token, function (g) { return g.description === BUDDY_DESC || (g.files && Object.prototype.hasOwnProperty.call(g.files, BUDDY_FILE)); }).then(function (r) {
+        if (r.status === 200) setMyCard({ gistId: r.id || '', checkedAt: Date.now() });
+      });
+    });
+    chain = chain.then(function () {
+      var m = myCard(); if (!GID.test(m.gistId || '') || (!force && m.readAt && now - m.readAt < 3600e3)) return;
+      return readCard(m.gistId, cfg.token).then(function (x) {
+        var cc = cleanCard(x.card);
+        if (cc) setMyCard({ share: cc.share, name: cc.name, readAt: Date.now() });
+        else if (x.status === 404) setMyCard({ gistId: '', share: false, readAt: Date.now() });
+      });
+    });
+    chain = chain.then(function () {
+      var bl = buddyList(); if (!force && bl.syncedAt && now - bl.syncedAt < 6 * 3600e3) return;
+      return loadList(cfg, false).then(function (got) { if (got) jset(BL, { list: got.list, syncedAt: Date.now() }); });
+    });
+    chain = chain.then(function () {   /* buddies' cards: at most every 5 minutes unless Refresh is tapped */
+      var cards = jget(BC, {}), list = buddyList().list, keep = {};
+      list.forEach(function (b) { if (cards[b.id]) keep[b.id] = cards[b.id]; });
+      return Promise.all(list.map(function (b) {
+        var old = keep[b.id]; if (!force && old && now - old.at < 5 * 60e3) return null;
+        return readCard(b.id, cfg.token).then(function (x) { var cc = cleanCard(x.card); if (cc) keep[b.id] = { card: cc, at: Date.now() }; else if (x.status === 404) keep[b.id] = { card: null, gone: true, at: Date.now() }; });
+      })).then(function () { jset(BC, keep); });
+    });
+    return chain.catch(function () {}).then(function () { budBusy = false; render(load()); renderBuddyBar(); if ($('dlg-buddy').open) openBuddies(); });
+  }
+  function freshDay(t) { if (!t) return false; var y = new Date(); y.setHours(0, 0, 0, 0); y.setDate(y.getDate() - 1); return t >= y.getTime(); }   /* studied today or yesterday: the streak is still alive */
+  function budRow(id) {
+    var list = buddyList().list, cards = jget(BC, {}), rows = [];
+    list.forEach(function (b) {
+      var c = cards[b.id] && cards[b.id].card, d = c && c.share && c.decks && c.decks[id];
+      if (d && d.lastAt) rows.push({ name: c.name || b.name, pct: d.pct, days: freshDay(d.lastAt) ? d.days : 0, lastAt: d.lastAt });
+    });
+    if (!rows.length) return null;
+    var me = localSummary(id);
+    if (me && +me.lastAt) rows.unshift({ me: true, name: 'You', pct: Math.max(0, Math.min(100, Math.round(+me.pct || 0))), days: freshDay(+me.lastAt) ? Math.max(0, Math.floor(+me.days || 0)) : 0, lastAt: +me.lastAt });
+    var top = Math.max.apply(null, rows.map(function (r) { return r.pct; })), tops = rows.filter(function (r) { return r.pct === top; }).length;
+    var box = el('div', 'buds');
+    rows.forEach(function (r) {
+      var lead = rows.length > 1 && tops === 1 && r.pct === top && top > 0;
+      var p = el('span', 'pill bud' + (r.me ? ' me' : ''), (lead ? '👑 ' : '') + r.name + ' ' + r.pct + '%' + (r.days ? ' 🔥' + r.days : ''));
+      var say = r.name + ': ' + r.pct + '% mastered' + (r.days ? ', ' + plural(r.days, 'day') + ' in a row' : '') + ', studied ' + ago(r.lastAt) + (lead ? ', in the lead' : '');
+      p.title = say; p.setAttribute('aria-label', say);
+      box.appendChild(p);
+    });
+    return box;
+  }
+  function renderBuddyBar() {
+    var bar = $('buddybar'), c = syncCfg();
+    bar.hidden = IS_UPSTREAM || !c; if (bar.hidden) return;
+    var n = buddyList().list.length, me = myCard();
+    $('buddy-txt').innerHTML = '<b>Study buddies</b> · ' + (n ? n + (n === 1 ? ' buddy' : ' buddies') + (me.share ? '' : ' · your sharing is off') : 'see friends’ progress on decks you share');
+  }
+  function buddyShareText(id) { return 'Be my UnChalked study buddy! In your UnChalked launcher, tap Buddies → Add a buddy, and paste this code: ucb-' + id + '\nNew to UnChalked? It’s free: github.com/' + 'unchalked/unchalked'; }
+  function openBuddies() {
+    var cfg = syncCfg(); if (!cfg) { openToken(false); return; }
+    var me = myCard(), on = me.share === true && GID.test(me.gistId || ''), list = buddyList().list, cards = jget(BC, {});
+    var h = '<h3 class="sec" style="margin-top:4px">Your buddy card</h3>';
+    if (on) h += '<p class="small">Sharing is on as <b>' + esc(me.name || 'you') + '</b>. Send your code to a friend; they add it under Add a buddy in their launcher.</p>' +
+      '<div class="summary" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><code style="flex:1;min-width:0;overflow-wrap:anywhere">ucb-' + esc(me.gistId) + '</code><button type="button" class="btn sm primary" id="bd-share">Send my code</button></div>' +
+      '<div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="bd-rename">Change name</button><button type="button" class="btn sm danger" id="bd-off">Turn off sharing</button></div>';
+    else h += '<p class="small">Let your buddies see your progress: the name you pick and, for each deck, % mastered, your day streak 🔥 and when you last studied. Never your answers or your token. Anyone you send your code to can see it, so send it only to friends. Turn it off any time.</p>' +
+      '<label class="f" for="bd-name">Your name (what buddies see)</label><input type="text" id="bd-name" maxlength="40" autocomplete="nickname" placeholder="First name or nickname" value="' + esc(me.name || '') + '">' +
+      '<div class="row" style="margin-top:8px"><button type="button" class="btn sm primary" id="bd-on">Turn on sharing</button></div>';
+    h += '<h3 class="sec">Add a buddy</h3><p class="tiny muted" style="margin:0 0 6px">Paste the code (or the whole message) a friend sent. You each add the other’s code to see each other.</p>' +
+      '<div style="display:flex;gap:8px"><input type="text" id="bd-code" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="ucb-…" aria-label="Buddy code"><button type="button" class="btn primary" id="bd-add">Add</button></div>';
+    h += '<h3 class="sec">Your buddies</h3>' + (list.length ? '<ul class="bud-list">' + list.map(function (b) {
+      var e = cards[b.id], c = e && e.card, nd = c && c.share ? Object.keys(c.decks).length : 0;
+      var sub = !e ? 'Loading…' : e.gone ? 'Their card was deleted' : !c.share ? 'Sharing turned off' : nd + (nd === 1 ? ' deck' : ' decks') + (c.updatedAt ? ' · updated ' + ago(c.updatedAt) : '');
+      return '<li><span class="nm"><b>' + esc(c ? c.name : b.name) + '</b><br><span class="tiny muted">' + esc(sub) + '</span></span><button type="button" class="btn sm danger" data-bd-rm="' + esc(b.id) + '" aria-label="Remove ' + esc(c ? c.name : b.name) + '">Remove</button></li>';
+    }).join('') + '</ul><p class="tiny muted">Their progress shows on decks you both have, like one shared with Share with friends. It updates when you open or refresh this page.</p>' : '<p class="small muted">None yet. Once added, their progress shows on the decks you both have.</p>');
+    h += '<div id="bd-msg"></div>';
+    $('bud-body').innerHTML = h;
+    var busy = function (b) { $('bud-body').querySelectorAll('button,input').forEach(function (x) { x.disabled = b; }); };
+    var fail = function (e) { busy(false); msg('bd-msg', 'bad', e && e.message ? e.message : 'Something went wrong.'); };
+    if (!on) $('bd-on').onclick = function () {
+      var name = ($('bd-name').value || '').trim().slice(0, 40);
+      if (!name) { msg('bd-msg', 'bad', 'Pick a name your buddies will see first.'); $('bd-name').focus(); return; }
+      busy(true); msg('bd-msg', 'warn', 'Turning on sharing…');
+      var decks = {};
+      siteDecks().forEach(function (x) { var s = localSummary(x.info.id); if (s && +s.lastAt) decks[x.info.id] = Object.assign({}, s, { at: Date.now() }); });
+      var card = { app: 'unchalked-buddy', v: 1, name: name, share: true, updatedAt: Date.now(), decks: decks };
+      var id = GID.test(me.gistId || '') ? me.gistId : '';
+      (id ? readCard(id, cfg.token).then(function (x) {
+        if (x.status === 404) id = '';
+      }) : Promise.resolve()).then(function () {
+        if (id) return writeCard(cfg.token, id, card).then(function (r) { if (r.status !== 200) throw new Error(gistErr(r)); return id; });
+        var files = {}; files[BUDDY_FILE] = { content: JSON.stringify(card) };
+        return gh('/gists', { method: 'POST', token: cfg.token, body: { description: BUDDY_DESC, public: false, files: files } }).then(function (r) { if (r.status !== 201 || !r.json || !r.json.id) throw new Error(gistErr(r)); return r.json.id; });
+      }).then(function (gid) {
+        setMyCard({ gistId: gid, share: true, name: name, sent: {}, readAt: Date.now(), checkedAt: Date.now() });
+        renderBuddyBar(); openBuddies(); msg('bd-msg', 'ok', 'Sharing is on. Tap <b>Send my code</b> and send it to a friend.');
+      }).catch(fail);
+    };
+    if (on) {
+      $('bd-share').onclick = function () {
+        var t = buddyShareText(me.gistId);
+        if (navigator.share) { navigator.share({ title: 'UnChalked study buddy', text: t }).catch(function () {}); return; }
+        copy(t).then(function (ok) { msg('bd-msg', ok ? 'ok' : 'bad', ok ? 'Copied. Paste it to your friend.' : 'Couldn’t copy. Select the code above instead.'); });
+      };
+      var editCard = function (fn, done) {
+        busy(true);
+        readCard(me.gistId, cfg.token).then(function (x) {
+          if (x.status !== 200 || !x.card || x.card.app !== 'unchalked-buddy') throw new Error(gistErr(x));
+          var card = fn(x.card);
+          return writeCard(cfg.token, me.gistId, card).then(function (r) { if (r.status !== 200) throw new Error(gistErr(r)); return card; });
+        }).then(done).catch(fail);
+      };
+      $('bd-rename').onclick = function () {
+        var n = prompt('The name your buddies see:', me.name || ''); if (n == null) return; n = n.trim().slice(0, 40); if (!n) return;
+        editCard(function (c) { c.name = n; c.updatedAt = Date.now(); return c; }, function () { setMyCard({ name: n }); openBuddies(); msg('bd-msg', 'ok', 'Name changed to <b>' + esc(n) + '</b>.'); });
+      };
+      $('bd-off').onclick = function () {
+        if (!confirm('Turn off sharing? Your buddies stop seeing your progress (on every device). Your code stays the same if you turn it back on.')) return;
+        editCard(function (c) { c.share = false; c.decks = {}; c.updatedAt = Date.now(); return c; }, function () { setMyCard({ share: false, sent: {} }); renderBuddyBar(); openBuddies(); msg('bd-msg', 'ok', 'Sharing is off. Your progress stays private.'); });
+      };
+    }
+    var add = function () {
+      var id = codeFrom($('bd-code').value);
+      if (!id) { msg('bd-msg', 'bad', 'That doesn’t look like a buddy code. It starts with <b>ucb-</b>; paste the whole thing.'); return; }
+      if (id === String(me.gistId || '').toLowerCase()) { msg('bd-msg', 'bad', 'That’s your own code. Send it to a friend instead.'); return; }
+      if (buddyList().list.some(function (b) { return b.id === id; })) { msg('bd-msg', 'warn', 'That buddy is already on your list.'); return; }
+      busy(true); msg('bd-msg', 'warn', 'Looking up that code…');
+      var cc = null;
+      readCard(id, cfg.token).then(function (x) {
+        if (x.status === 404) throw new Error('No buddy card has that code. Check that you pasted all of it.');
+        if (x.status !== 200) throw new Error(gistErr(x));
+        cc = cleanCard(x.card); if (!cc) throw new Error('That code isn’t an UnChalked buddy card.');
+        return changeList(function (l) { return l.filter(function (b) { return b.id !== id; }).concat([{ id: id, name: cc.name, addedAt: Date.now() }]); });
+      }).then(function () {
+        var cards = jget(BC, {}); cards[id] = { card: cc, at: Date.now() }; jset(BC, cards);
+        render(load()); renderBuddyBar(); openBuddies();
+        msg('bd-msg', 'ok', 'Added <b>' + esc(cc.name) + '</b>.' + (cc.share ? '' : ' Their sharing is off right now, so nothing shows yet.') + (on ? ' Send them your code too, so they see you.' : ' Turn on sharing above so they can see you too.'));
+      }).catch(fail);
+    };
+    $('bd-add').onclick = add;
+    $('bd-code').onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+    $('bud-body').querySelectorAll('[data-bd-rm]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.getAttribute('data-bd-rm'), e = jget(BC, {})[id], nm = e && e.card ? e.card.name : 'this buddy';
+        if (!confirm('Remove ' + nm + ' from your buddies? You stop seeing their progress. They aren’t told.')) return;
+        busy(true);
+        changeList(function (l) { return l.filter(function (x) { return x.id !== id; }); }).then(function () {
+          var cards = jget(BC, {}); delete cards[id]; jset(BC, cards); render(load()); renderBuddyBar(); openBuddies(); msg('bd-msg', 'ok', 'Removed ' + esc(nm) + '.');
+        }).catch(fail);
+      };
+    });
+    var d = $('dlg-buddy'); if (!d.open) d.showModal();
   }
 
   /* ---------- add a deck ---------- */
@@ -965,7 +1249,8 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
 
   /* ---------- wiring ---------- */
   document.addEventListener('click', function (e) { var t = e.target.closest && e.target.closest('[data-close]'); if (t) { var d = t.closest('dialog'); if (d) d.close(); } });
-  $('sync-btn').addEventListener('click', function () { openToken(false); });
+  $('sync-btn').addEventListener('click', function () { openToken(syncRenew); });
+  $('buddy-btn').addEventListener('click', openBuddies);
   $('add-deck').addEventListener('click', function () { openAdd(); });
   $('dlg-token').addEventListener('close', function () { renderSync(); renderChecklist(); renderNewHere(); });
   var cached = load();
@@ -973,9 +1258,9 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
   if (IS_UPSTREAM) { $('add-deck').hidden = true; $('syncbar').hidden = true; }   /* the template's demo site: visitors can't add decks or sync there */
   renderSync(); refreshBranch(); renderChecklist(); renderNewHere(); renderUpdate();
   $('ver-line').textContent = 'Launcher ' + LAUNCHER_VERSION;
-  $('refresh').addEventListener('click', function () { refresh(true).then(function () { checkUpdates(true); checkTemplate(true); }); });
+  $('refresh').addEventListener('click', function () { refresh(true).then(function () { checkUpdates(true); checkTemplate(true); buddySync(true); }); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) { var c = load(); if (c) render(c); renderSync(); } });   /* back from a deck: refresh "Studied" times and sync status */
-  refresh(false).then(function () { checkUpdates(false); checkTemplate(false); });
+  refresh(false).then(function () { checkUpdates(false); checkTemplate(false); buddySync(false); });
 })();
 </script>
 </body>

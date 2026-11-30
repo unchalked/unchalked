@@ -542,7 +542,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
    (esc) before the small inline subset is applied (fmt).
    ===================================================================== */
 var LS = 'studytool:';
-var VERSION = '5.1';
+var VERSION = '5.2';
 
 /* ---------- utilities ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -918,7 +918,24 @@ function normProgress(p) {
   return out;
 }
 function loadProgress() { S.progress = normProgress(store.getJSON(progKey())); }
-function saveProgress() { store.setJSON(progKey(), S.progress); }
+function saveProgress() {
+  store.setJSON(progKey(), S.progress);
+  try { if (S.deck) store.setJSON(LS + S.deck.meta.id + ':summary', deckSummary()); } catch (e) { /* the launcher's "You" line is a nicety */ }
+}
+/* v5.2: a one-line summary of this deck's progress, read by the launcher ("You 72%") and sent to study buddies when sharing is on.
+   Mastery follows this deck's mastery mode; the day streak counts days with any answer, ending today or yesterday. */
+function dayKey(t) { var d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function deckSummary() {
+  var d = S.deck, m, tot, last = 0, answers = 0, days = {};
+  if (masteryMode() === 'concept') { var u = conceptUnits(); m = unitCounts(u).mastered + counts(d.terms).mastered; tot = u.length + d.terms.length; }
+  else { var all = allItems(); m = counts(all).mastered; tot = all.length; }
+  Object.keys(S.progress.items).forEach(function (k) { var r = S.progress.items[k]; answers += r.seen || 0; if (r.lastAt) { if (r.lastAt > last) last = r.lastAt; days[dayKey(r.lastAt)] = 1; } });
+  S.progress.sessions.forEach(function (s) { if (tsOf(s.at)) days[dayKey(s.at)] = 1; });
+  var streak = 0, dt = new Date(); dt.setHours(12, 0, 0, 0);   /* step by calendar day (noon), so daylight-saving changes never skip one */
+  if (!days[dayKey(dt.getTime())]) dt.setDate(dt.getDate() - 1);
+  while (days[dayKey(dt.getTime())] && streak < 999) { streak++; dt.setDate(dt.getDate() - 1); }
+  return { title: plain(d.meta.title), pct: pct(m, tot), mastered: m, total: tot, answers: answers, lastAt: last, days: streak };
+}
 function P(id) { return S.progress.items[id] || null; }
 function ensureP(id) { if (!S.progress.items[id]) S.progress.items[id] = normItem({}); return S.progress.items[id]; }
 function statusOf(id) {
@@ -2750,7 +2767,7 @@ function exportJson() { download((slug(S.deck.meta.id) || 'deck') + '.json', JSO
    ===================================================================== */
 var SYNC_KEY = LS + 'sync', GH = 'https://api.github.com', GIST_DESC = 'Study Tool progress sync (managed by the app)', GIST_META = 'studytool-sync.json';
 var SYNC_DEBOUNCE = 5000, SYNC_RETRY = 60000;
-var PAT_URL = 'https://github.com/settings/personal-access-tokens/new?name=UnChalked+sync&description=Progress+sync+for+UnChalked&expires_in=180&gists=write';   /* GitHub's documented template URL for a fine-grained token */
+var PAT_URL = 'https://github.com/settings/personal-access-tokens/new?name=UnChalked+sync&description=Progress+sync+for+UnChalked&expires_in=365&gists=write';   /* GitHub's documented template URL for a fine-grained token */
 var SY = { cfg: null, run: null, queued: false, timer: null, retry: null, tick: null, status: '', remote: null, remoteDeck: '', snap: '', connecting: false, msg: '', helpOpen: false, sessT: null, sessAt: 0 };
 var SYNC_TIMING = { idle: 20000 };   /* "After every answer": sync after this long with no new answer, never more often */
 /* in-session syncs (pref syncSession): go through syncNow (one request chain at a time); they never re-render the session,
@@ -2769,6 +2786,19 @@ var SYNC_MSG = { offline: 'Offline — will retry', auth: 'Token rejected — re
 function loadSync() {
   var c = store.getJSON(SYNC_KEY);
   SY.cfg = isObj(c) && typeof c.token === 'string' && c.token ? { token: c.token, gistId: typeof c.gistId === 'string' ? c.gistId : '', login: typeof c.login === 'string' ? c.login : '', lastSyncAt: isObj(c.lastSyncAt) ? c.lastSyncAt : {}, lastError: typeof c.lastError === 'string' ? c.lastError : '' } : null;
+  if (SY.cfg && tsOf(c.expiresAt)) SY.cfg.expiresAt = tsOf(c.expiresAt);   /* v5.2: when the person said the token expires (GitHub doesn't let a web page read it) */
+}
+/* ---- v5.2: token expiry reminder. The date is what the person entered (the token link pre-fills 1 year), so it is an estimate ---- */
+function isoDay(t) { var d = new Date(t); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+function dayEnd(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || '')); if (!m) return 0; var t = new Date(+m[1], +m[2] - 1, +m[3], 23, 59, 0).getTime(); return isFinite(t) ? t : 0; }
+function expiryDays() { var e = SY.cfg && SY.cfg.expiresAt; if (!e) return null; var x = new Date(e), t = new Date(); x.setHours(12, 0, 0, 0); t.setHours(12, 0, 0, 0); return Math.round((x - t) / 864e5); }   /* calendar days: 0 = expires today */
+function expiryWarn() {   /* text for Home and the footer, or '' when nothing to say */
+  var n = expiryDays(); if (n == null || n > 14) return '';
+  return n < 0 ? 'Sync token may have expired — renew' : n === 0 ? 'Sync token expires today — renew' : 'Sync token expires in ' + n + (n === 1 ? ' day' : ' days') + ' — renew';
+}
+function expiryField(id, val) {
+  return '<label class="f" for="' + id + '">Token expires on</label><input type="date" id="' + id + '" value="' + esc(val) + '" style="max-width:12em">' +
+    '<p class="tiny muted" style="margin:2px 0 0">GitHub doesn’t let web pages read this date, so the app reminds you from what you enter here (the token link fills in 1 year from today; GitHub shows the real date on the token’s page).</p>';
 }
 function saveSync() { if (SY.cfg) store.setJSON(SYNC_KEY, SY.cfg); }
 function syncOn() { return !!(SY.cfg && SY.cfg.token); }
@@ -2867,6 +2897,7 @@ function syncOnce() {
           SY.remote = pushed; SY.remoteDeck = deckId; SY.snap = mergedStr;
           cfg.lastSyncAt[deckId] = Date.now(); cfg.lastError = ''; saveSync();
           if (changed) refreshAfterMerge();
+          buddyPush();
         };
         if (!push) { done(); return; }
         var files = {};
@@ -2886,6 +2917,33 @@ function syncOnce() {
     });
   }
   return attempt();
+}
+/* ---- v5.2 study buddies: the launcher turns sharing on (it makes a separate secret Gist holding one small "buddy card") and
+   stores {gistId, share} under studytool:buddy. After each successful sync the app updates this deck's line on that card:
+   title, % mastered, day streak, last studied. Never answers, never the token. Without that key this makes no request. ---- */
+var BUDDY_KEY = LS + 'buddy', BUDDY_FILE = 'unchalked-buddy.json', BUDDY_RUN = null;
+function buddyPush() {
+  try {
+    var b = store.getJSON(BUDDY_KEY);
+    if (BUDDY_RUN || !syncOn() || !S.deck || !isObj(b) || b.share !== true || typeof b.gistId !== 'string' || !/^[0-9a-f]{20,40}$/i.test(b.gistId)) return;
+    var id = S.deck.meta.id, sum = deckSummary(), sig = stableStr(sum), sent = isObj(b.sent) ? b.sent : {};
+    if (sent[id] === sig) return;   /* nothing new since the last push from this browser */
+    BUDDY_RUN = ghReq('/gists/' + encodeURIComponent(b.gistId)).then(function (g) {
+      var f = isObj(g) && isObj(g.files) && isObj(g.files[BUDDY_FILE]) ? g.files[BUDDY_FILE] : null, card = null;
+      try { card = f && typeof f.content === 'string' ? JSON.parse(f.content) : null; } catch (e) { card = null; }
+      if (!isObj(card) || card.app !== 'unchalked-buddy') return;
+      var cur = store.getJSON(BUDDY_KEY) || {};
+      if (card.share !== true) { cur.share = false; store.setJSON(BUDDY_KEY, cur); return; }   /* turned off on another device */
+      card.decks = isObj(card.decks) ? card.decks : {};
+      card.decks[id] = Object.assign({}, sum, { at: Date.now() }); card.updatedAt = Date.now();
+      var files = {}; files[BUDDY_FILE] = { content: JSON.stringify(card) };
+      return ghReq('/gists/' + encodeURIComponent(b.gistId), { method: 'PATCH', body: { files: files } }).then(function () {
+        var now = store.getJSON(BUDDY_KEY) || {}; now.sent = isObj(now.sent) ? now.sent : {}; now.sent[id] = sig; store.setJSON(BUDDY_KEY, now);
+      });
+    }).catch(function (e) {
+      if (e && e.code === 'notfound') { var cur = store.getJSON(BUDDY_KEY) || {}; cur.gistId = ''; cur.share = false; store.setJSON(BUDDY_KEY, cur); }   /* the card was deleted */
+    }).then(function () { BUDDY_RUN = null; });
+  } catch (e) { BUDDY_RUN = null; }
 }
 function syncNow() {
   if (!syncOn() || !S.deck) return Promise.resolve(false);
@@ -2955,18 +3013,29 @@ function connectSync(token) {
 }
 function disconnectSync() {   /* this browser only: the Gist and every device's progress stay */
   clearTimeout(SY.timer); clearTimeout(SY.retry); clearInterval(SY.tick); clearTimeout(SY.sessT); SY.timer = SY.retry = SY.tick = SY.sessT = null;
-  store.del(SYNC_KEY); SY.cfg = null; SY.remote = null; SY.remoteDeck = ''; SY.snap = ''; SY.status = ''; SY.msg = ''; SY.queued = false;
+  store.del(SYNC_KEY); SY.cfg = null; SY.remote = null; SY.remoteDeck = ''; SY.snap = ''; SY.status = ''; SY.msg = ''; SY.queued = false; SY.replacing = false;
 }
 var CONNECT_MSG = { auth: 'GitHub rejected that token. Check that it was copied in full and has Gists: Read and write.', offline: 'Could not reach GitHub. Check your connection and try again.', rate: 'GitHub is limiting requests right now. Try again later.', forbidden: 'That token cannot use Gists. Give it Account permissions: Gists, Read and write.' };
 
 /* ---- sync UI: Home status line, Settings section ---- */
+function expiryLine() {
+  var n = expiryDays(); if (n == null) return '<span class="muted">Add the date above to get a reminder before the token runs out.</span>';
+  var d = esc(new Date(SY.cfg.expiresAt).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }));
+  if (n < 0) return '<span class="bad-t">The token’s date (' + d + ') has passed.</span> Make a new token with the link under How to make a token, then tap Replace token.';
+  return (n <= 14 ? '<span class="warn-t">' : '<span>') + 'Token expires ' + d + ' (in ' + n + (n === 1 ? ' day' : ' days') + ').</span>' + (n <= 14 ? ' Make a new one soon, then tap Replace token. Your progress is safe either way.' : '');
+}
+document.addEventListener('change', function (e) {   /* the expiry date in Settings saves as soon as it changes */
+  if (!e.target || e.target.id !== 'sync-exp-edit' || !SY.cfg) return;
+  var t = dayEnd(e.target.value); if (t) SY.cfg.expiresAt = t; else delete SY.cfg.expiresAt;
+  saveSync(); renderSyncUi(); if (S.view === 'dashboard') { var line = $('#sync-line'); if (line) line.innerHTML = syncLineInner(); }
+});
 function syncLineInner() {
   var c = SY.cfg, id = S.deck ? S.deck.meta.id : '';
   if (SY.status === 'syncing') return 'Syncing…';
   if (c.lastError === 'auth') return '<button type="button" class="linkbtn" data-action="settings">Token rejected — reconnect</button>';
   if (c.lastError) return '<button type="button" class="linkbtn" data-action="sync-now">Sync failed — tap to retry</button>' + (SYNC_MSG[c.lastError] && c.lastError !== 'http' ? ' <span class="tiny">' + esc(SYNC_MSG[c.lastError]) + '</span>' : '');
-  var t = c.lastSyncAt && c.lastSyncAt[id];
-  return t ? 'Synced ' + esc(ago(t)) : 'Not synced yet';
+  var t = c.lastSyncAt && c.lastSyncAt[id], xw = expiryWarn();
+  return (t ? 'Synced ' + esc(ago(t)) : 'Not synced yet') + (xw ? ' · <button type="button" class="linkbtn warn-t" data-action="sync-settings" id="sync-exp-warn">' + esc(xw) + '</button>' : '');
 }
 function syncLineHtml() { return syncOn() ? '<p class="small muted sync-line" id="sync-line">' + syncLineInner() + '</p>' : ''; }
 /* status line at the bottom of every screen (not a live region). Home keeps its own line under the progress bar, so with sync on the footer is empty there. */
@@ -2979,6 +3048,7 @@ function footInner() {
   if (c.lastError === 'auth') return b('bad-t', 'sync-settings', 'Token rejected — reconnect');
   if (c.lastError === 'offline') return b('warn-t', 'sync-now', 'Offline — will retry');
   if (c.lastError) return b('bad-t', 'sync-now', 'Sync failed — tap to retry', SYNC_MSG[c.lastError] || '');
+  if (expiryWarn()) return b('warn-t', 'sync-settings', esc(expiryWarn()));
   return b('', 'sync-settings', t ? 'Synced ' + esc(ago(t)) : 'Not synced yet');
 }
 function renderFoot() {
@@ -2998,7 +3068,7 @@ function syncStatusInner() {
   var c = SY.cfg, id = S.deck ? S.deck.meta.id : '', t = c.lastSyncAt && c.lastSyncAt[id];
   var st = SY.status === 'syncing' ? 'Syncing…' : c.lastError ? esc(SYNC_MSG[c.lastError] || 'Sync failed') : (t ? 'last synced ' + esc(ago(t)) : 'not synced yet');
   return 'Synced as <strong>' + esc(c.login || 'your GitHub account') + '</strong> · ' + st +
-    (c.lastError === 'auth' && SY.status !== 'syncing' ? '<br><span class="tiny">For a new token (for example after it expired): Disconnect, then paste the new token and Connect.</span>' : '');
+    (c.lastError === 'auth' && SY.status !== 'syncing' ? '<br><span class="tiny">For a new token (for example after it expired): tap Replace token and paste the new one. Your progress is safe.</span>' : '');
 }
 function syncHelpHtml() {
   return '<div class="sync-help small" id="sync-help"' + (SY.helpOpen ? '' : ' hidden') + '><ol>' +
@@ -3007,20 +3077,25 @@ function syncHelpHtml() {
     '<li>Repository access: <strong>Public repositories</strong> (read-only, nothing else).</li>' +
     '<li>Permissions: add the account permission <strong>Gists → Read and write</strong>.</li>' +
     '<li><strong>Generate token</strong>, copy it, and paste it here on each device.</li></ol>' +
-    '<p>Shortcut: <a href="' + esc(PAT_URL) + '" target="_blank" rel="noopener noreferrer">this link</a> opens the form with the name, a 180-day expiration and the Gists permission filled in. Classic tokens with only the <code>gist</code> scope also work. Treat the token like a password.</p></div>';
+    '<p>Shortcut: <a href="' + esc(PAT_URL) + '" target="_blank" rel="noopener noreferrer">this link</a> opens the form with the name, a 1-year expiration and the Gists permission filled in. Classic tokens with only the <code>gist</code> scope also work. Treat the token like a password.</p></div>';
 }
 function syncBoxHtml() {
   var h = '<legend>Sync across devices</legend>';
-  if (!syncOn()) {
-    h += '<p class="small muted" style="margin:0 0 4px">Optional. Keeps this deck\'s progress in step across your devices through a private GitHub Gist in your own account. Off until you connect.</p>' +
+  if (!syncOn() || SY.replacing) {
+    h += (SY.replacing && syncOn() ? '<p class="small" style="margin:0 0 4px">Paste the new token. Your progress and your sync Gist stay; only the token changes.</p>' : '<p class="small muted" style="margin:0 0 4px">Optional. Keeps this deck\'s progress in step across your devices through a private GitHub Gist in your own account. Off until you connect.</p>') +
       '<label class="f" for="sync-token">GitHub token</label>' +
       '<input type="password" id="sync-token" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Paste your token">' +
+      expiryField('sync-expires', isoDay(Date.now() + 365 * 864e5)) +
       '<div class="row" style="margin-top:8px"><button type="button" class="btn primary" data-action="sync-connect" id="sync-connect"' + (SY.connecting ? ' disabled' : '') + '>Connect</button>' +
+      (SY.replacing && syncOn() ? '<button type="button" class="btn" data-action="sync-replace-cancel" id="sync-replace-cancel">Cancel</button>' : '') +
       '<button type="button" class="linkbtn" data-action="sync-help" id="sync-help-btn" aria-expanded="' + SY.helpOpen + '" aria-controls="sync-help">How to make a token</button></div>' + syncHelpHtml();
   } else {
     h += '<p class="small" id="sync-status" style="margin:0 0 8px">' + syncStatusInner() + '</p>' +
       '<div class="row"><button type="button" class="btn" data-action="sync-now" id="sync-now"' + (SY.status === 'syncing' ? ' disabled' : '') + '>Sync now</button>' +
+      '<button type="button" class="btn" data-action="sync-replace" id="sync-replace">Replace token</button>' +
       '<button type="button" class="btn" data-action="sync-disconnect" id="sync-disconnect">Disconnect</button></div>' +
+      expiryField('sync-exp-edit', SY.cfg.expiresAt ? isoDay(SY.cfg.expiresAt) : '') +
+      '<p class="small" id="sync-exp-line" style="margin:4px 0 8px">' + expiryLine() + '</p>' +
       '<fieldset id="s-syncsess"><legend>Sync during sessions</legend>' + [['round', 'Every round (every 7 answers)'], ['answer', 'After every answer (when you pause for 20 s)'], ['off', 'Off (only at the end of a session)']].map(function (o) {
         return '<div><label class="chk"><input type="radio" name="s-syncsess" id="s-syncsess-' + o[0] + '" value="' + o[0] + '"' + (S.prefs.syncSession === o[0] ? ' checked' : '') + '> ' + o[1] + '</label></div>';
       }).join('') + '</fieldset>';
@@ -3038,11 +3113,12 @@ function renderSyncUi() {   /* updates in place so a focused button or a half-ty
     }
     var box = $('#sync-box');
     if (box) {
-      var mode = syncOn() ? 'on' : 'off';
+      var mode = syncOn() ? (SY.replacing ? 'rep' : 'on') : 'off';
       if (box.dataset.mode !== mode) { box.innerHTML = syncBoxHtml(); box.dataset.mode = mode; return; }
       var m = $('#sync-msg', box); if (m) m.textContent = SY.msg;
       if (mode === 'on') {
         var st = $('#sync-status', box); if (st) st.innerHTML = syncStatusInner();
+        var xl = $('#sync-exp-line', box); if (xl) xl.innerHTML = expiryLine();
         var sn = $('#sync-now', box); if (sn) sn.disabled = SY.status === 'syncing';
       } else { var cb = $('#sync-connect', box); if (cb) cb.disabled = SY.connecting; }
     }
@@ -3223,8 +3299,11 @@ var A = {
     if (!/^[\x21-\x7e]+$/.test(tok)) { SY.msg = 'That does not look like a token (it has spaces or odd characters).'; renderSyncUi(); return; }
     SY.connecting = true; SY.msg = 'Connecting…'; renderSyncUi();
     connectSync(tok).then(function (r) {
-      SY.cfg = { token: tok, gistId: r.id, login: r.login, lastSyncAt: {}, lastError: '' }; saveSync();
-      SY.connecting = false; SY.msg = '';
+      var prev = SY.cfg, exp = dayEnd(($('#sync-expires') || {}).value);
+      SY.cfg = { token: tok, gistId: r.id, login: r.login, lastSyncAt: prev && prev.login === r.login && prev.lastSyncAt ? prev.lastSyncAt : {}, lastError: '' };
+      if (exp) SY.cfg.expiresAt = exp;
+      saveSync();
+      SY.connecting = false; SY.replacing = false; SY.msg = prev ? 'Token replaced. Syncing with the new one.' : '';
       render(); renderSyncUi(); startSync();
       var sn = $('#sync-now'); if (sn) sn.focus();   /* the Connect button is gone: keep keyboard focus inside the dialog */
     }).catch(function (e) {
@@ -3232,6 +3311,8 @@ var A = {
     });
   },
   'sync-now': function () { SY.msg = ''; syncNow(); },
+  'sync-replace': function () { SY.replacing = true; SY.msg = ''; renderSyncUi(); var f = $('#sync-token'); if (f) f.focus(); },
+  'sync-replace-cancel': function () { SY.replacing = false; SY.msg = ''; renderSyncUi(); var f = $('#sync-replace'); if (f) f.focus(); },
   'sync-settings': openSyncSettings,
   'sync-disconnect': function () {
     confirmBox('Disconnect sync?', 'This removes the token and the Gist link from <strong>this browser only</strong>. Your Gist and all your progress stay where they are, and your other devices keep syncing.', 'Disconnect', function () {
@@ -3271,7 +3352,7 @@ function confirmReset(title, msgHtml, okLabel, cb) {
    replaced, that key can be another file's working copy, and progress under the old id was promised to be kept. */
 function resetEverything() {
   var id = S.deck.meta.id;
-  [progKey(id), backupKey(id), matchKey(id), wcKey()].forEach(function (k) { store.del(k); });
+  [progKey(id), backupKey(id), matchKey(id), wcKey(), LS + id + ':summary'].forEach(function (k) { store.del(k); });
   store.del(LS + 'prefs');
   if (syncOn()) { var fresh = normProgress({}); fresh.resetAt = Date.now(); store.setJSON(progKey(id), fresh); }   /* sync stays connected (its own key is never removed): keep the reset time so the reset reaches the other devices */
   try { location.reload(); } catch (e) { location.href = baseUrl(); }

@@ -34,6 +34,7 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 - **Add a deck:** paste the AI's JSON, add a friend's deck from a link, or upload a saved `.html` file. Paste the prompt's *add* or *upgrade* results to merge them into an existing deck.
 - **Share with friends:** every deck has a **Share with friends** button. Your friend adds it with **Add a deck → From a link** and gets their own copy, with their own progress. When you improve the deck, their card shows **Update available**.
 - **Updates:** when a new version of UnChalked comes out, your site shows **UnChalked update available**. One tap updates the app in all your decks. Your decks and your progress don't change.
+- **Study buddies:** tap **Buddies**, turn on sharing and send your code to a friend. When you've both added each other's code, your decks show each other's **% mastered** and **day streak 🔥**.
 - **Rename or remove decks** with the **⋯** button on each card.
 - **Send feedback** with the link at the bottom of your site, or in any deck's **Settings**.
 
@@ -43,7 +44,8 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 - **Your progress** syncs through a "secret" Gist in your GitHub account. Secret Gists are unlisted, not locked: they don't show up in search, but anyone given the exact link could open one. It holds only study stats (which items you got right or wrong, and when).
 - **Mistakes can be undone.** Every add, update, rename or removal is saved in your repository's history on GitHub (the **Commits** list), so an earlier version of a deck can always be recovered.
 - **Your token is like a password.** Paste it only into UnChalked. It stays in your browser and is sent only to GitHub. If it ever leaks, delete it on GitHub (**Settings → Developer settings → Personal access tokens**) and make a new one.
-- **When the token expires** (after a year), make a new one and paste it in again. No progress is lost.
+- **When the token expires** (after a year), make a new one and paste it in again. No progress is lost: it keeps saving in each browser and catches up when you reconnect. Enter the expiry date when you connect and UnChalked reminds you two weeks before.
+- **Buddy cards** (only if you turn sharing on) are another secret Gist holding the name you pick and, per deck, % mastered, day streak and when you last studied. Anyone with your code can see it, so send it only to friends. Turning sharing off empties it.
 - **Progress** saves in each browser even without sync. Sync just keeps your devices in step.
 
 ## Offline version (no GitHub account)
@@ -73,4 +75,4 @@ You are guiding a student through setting up UnChalked. They do every click them
 
 Questions or ideas: use **Send feedback** in UnChalked.
 
-Current version: launcher 1.2 · app 5.1
+Current version: launcher 1.3 · app 5.2
