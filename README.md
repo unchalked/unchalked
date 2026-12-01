@@ -35,6 +35,7 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 - **Share with friends:** every deck has a **Share with friends** button. Your friend adds it with **Add a deck → From a link** and gets their own copy, with their own progress. When you improve the deck, their card shows **Update available**.
 - **Updates:** when a new version of UnChalked comes out, your site shows **UnChalked update available**. One tap updates the app in all your decks. Your decks and your progress don't change.
 - **Study buddies:** tap **Buddies**, turn on sharing and send your code to a friend. When you've both added each other's code, your decks show each other's **% mastered** and **day streak 🔥**.
+- **Folders:** tap **Organize** to put decks into folders (one tap with **Group by class**), drag ⠿ to reorder decks and folders, or remove decks. Sort by **Recent** (last opened, then newest added) or **My order**. With sync on, your folders follow you to your other devices.
 - **Rename or remove decks** with the **⋯** button on each card.
 - **Send feedback** with the link at the bottom of your site, or in any deck's **Settings**.
 
@@ -75,4 +76,4 @@ You are guiding a student through setting up UnChalked. They do every click them
 
 Questions or ideas: use **Send feedback** in UnChalked.
 
-Current version: launcher 1.3 · app 5.2
+Current version: launcher 1.4 · app 5.2

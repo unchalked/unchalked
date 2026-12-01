@@ -120,6 +120,38 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
 .bud-list li{display:flex;align-items:center;gap:8px;background:var(--surface-2);border-radius:10px;padding:8px 10px}
 .bud-list .nm{flex:1;min-width:0}
 h3.sec{font-size:.95rem;margin:18px 0 4px}
+.orgbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px}
+.orgbar .grow{flex:1}
+#orgedit{position:sticky;top:0;z-index:5;background:var(--bg);padding:8px 0;margin-top:-8px}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:10px;overflow:hidden;background:var(--surface)}
+.seg button{font:inherit;font-size:.82rem;font-weight:600;padding:5px 11px;border:0;background:none;color:var(--muted);cursor:pointer}
+.seg button+button{border-left:1px solid var(--border)}
+.seg button[aria-pressed=true]{background:var(--accent-soft);color:var(--text)}
+.fold{list-style:none}
+.fold-h{display:flex;width:100%;align-items:center;gap:8px;font:inherit;font-size:.98rem;font-weight:680;color:var(--text);background:none;border:0;padding:8px 2px 2px;cursor:pointer;text-align:left}
+.fold-h .chev{display:inline-block;width:1em;color:var(--muted);transition:transform .15s}
+.fold-h[aria-expanded=false] .chev{transform:rotate(-90deg)}
+.fold-h .cnt{font-size:.8rem;font-weight:500;color:var(--muted)}
+.fold>.list{margin-top:8px}
+.fold-empty{font-size:.84rem;color:var(--muted);padding:2px 4px}
+.list.editing{gap:10px}
+.ed-sec{list-style:none;background:var(--surface-2);border:1px solid var(--border);border-radius:14px;padding:6px}
+.ed-sec.shut .ed-decks{display:none}
+.ed-head{display:flex;align-items:center;gap:6px;padding:4px 4px 6px;min-height:36px}
+.ed-head .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.95rem}
+.ed-head .cnt{font-size:.8rem;color:var(--muted);margin-right:4px}
+.ed-sec.unf .ed-head .nm{color:var(--muted);font-weight:600}
+.ed-decks{list-style:none;margin:0;padding:0;display:grid;gap:6px;min-height:44px}
+.ed-deck{display:flex;align-items:center;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:6px 8px 6px 4px}
+.ed-t{flex:1;min-width:0}
+.ed-t b{display:block;font-size:.92rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-t small{display:block;font-size:.74rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-t select{font:inherit;font-size:.8rem;margin-top:4px;max-width:100%;padding:3px 6px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text)}
+.grip{flex:none;width:34px;height:38px;display:grid;place-items:center;border:0;background:none;color:var(--muted);font-size:1.15rem;cursor:grab;touch-action:none;border-radius:8px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.grip:active{cursor:grabbing;background:var(--accent-soft)}
+.dragging{z-index:50;pointer-events:none;box-shadow:0 10px 28px rgba(0,0,0,.25);opacity:.95}
+.ph{list-style:none;border:2px dashed var(--accent);border-radius:12px;background:var(--accent-soft)}
+.btn.x{padding:5px 9px}
 .syncbar .ic{flex:none;font-size:1rem;line-height:1}
 </style>
 </head>
@@ -138,6 +170,18 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   <section class="checklist" id="checklist" hidden aria-labelledby="cl-h"></section>
   <div class="syncbar" id="syncbar"><span class="dot" aria-hidden="true"></span><span class="txt" id="sync-txt"></span><button type="button" class="btn sm" id="sync-btn">Set up</button></div>
   <div class="syncbar" id="buddybar" hidden><span class="ic" aria-hidden="true">👥</span><span class="txt" id="buddy-txt"></span><button type="button" class="btn sm" id="buddy-btn">Buddies</button></div>
+  <div class="orgbar" id="orgbar" hidden>
+    <div class="seg" role="group" aria-label="Sort decks"><button type="button" id="sort-recent" aria-pressed="true">Recent</button><button type="button" id="sort-custom" aria-pressed="false">My order</button></div>
+    <span class="grow"></span>
+    <button type="button" class="btn sm" id="org-btn">Organize</button>
+  </div>
+  <div class="orgbar" id="orgedit" hidden>
+    <button type="button" class="btn sm" id="org-new">+ New folder</button>
+    <button type="button" class="btn sm" id="org-class">Group by class</button>
+    <span class="grow"></span>
+    <button type="button" class="btn sm primary" id="org-done">Done</button>
+    <p class="tiny muted" style="flex-basis:100%;margin:0">Drag ⠿ to move decks and folders, or tap ⠿ and use the arrow keys. Choose a folder under a deck to move it there.</p>
+  </div>
   <ul class="list" id="list"></ul>
   <p class="note small muted" id="empty" hidden></p>
   <button type="button" class="add" id="add-deck"><span class="plus" aria-hidden="true">+</span><span>Add a deck<small>Paste the deck JSON an AI made, or choose a saved .html file. It goes live here in about a minute.</small></span></button>
@@ -190,7 +234,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     return DEFAULT_REPO;
   }
   var REPO = repoName(), BRANCH = 'main';
-  var LAUNCHER_VERSION = '1.3';
+  var LAUNCHER_VERSION = '1.4';
   var UPSTREAM = (function () { var q = new URLSearchParams(location.search).get('upstream'); return q && LOCAL_OK.test(q) ? q : 'https://unchalked.github.io/unchalked/'; })();   /* the UnChalked template this site follows for updates */
   var IS_UPSTREAM = REPO.toLowerCase() === 'unchalked/unchalked' || new URL('./', location.href).href === UPSTREAM;
   $('repo-link').href = 'https://github.com/' + REPO;
@@ -299,16 +343,18 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   var pending = {};   /* file name -> hash of the text just published; the card says "Publishing…" until the site serves it */
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function render(c, msg) {
-    var list = $('list'); list.textContent = '';
     if (msg != null) $('status').textContent = msg;
+    if (dragOn) { renderLater = true; return; }   /* a background refresh never rebuilds the list mid-drag */
+    var list = $('list'); list.textContent = '';
     var rows = (c ? c.files : []).map(function (f) {
       var info = (c.decks[f.name] || {}).info || { title: f.name, other: true };
       return { f: f, info: info, p: info.id ? progressOf(info.id) : { answers: 0, last: 0, mastered: 0 } };
     });
-    rows.sort(function (a, b) { return (b.p.last - a.p.last) || String(a.info.course || '').localeCompare(b.info.course || '') || String(a.info.title).localeCompare(b.info.title) || a.f.name.localeCompare(b.f.name); });
-    rows.forEach(function (r) {
+    var o = org(), sn = c ? stampAdded(c.files) : seenData(), g = groups(rows, o, sn);
+    function deckItem(r) {
       var i = r.info, li = el('li', 'item'), a = el('a', 'card');
       a.href = encodeURI(r.f.name);
+      a.addEventListener('click', function () { markOpened(r.f.name); }); a.addEventListener('auxclick', function () { markOpened(r.f.name); });
       if (i.course) a.appendChild(el('p', 'course', i.course));
       a.appendChild(el('h2', '', i.title));
       if (!i.other) {
@@ -347,13 +393,280 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
         more.onclick = function () { mrow.hidden = !mrow.hidden; more.setAttribute('aria-expanded', String(!mrow.hidden)); };
         if (IS_UPSTREAM) { li.appendChild(acts); } else { acts.appendChild(more); li.appendChild(acts); li.appendChild(mrow); }   /* the demo site: no rename/remove for visitors */
       }
-      list.appendChild(li);
-    });
+      return li;
+    }
+    if (editing) renderEdit(list, g); else {
+      list.classList.remove('editing');
+      g.unf.forEach(function (r) { list.appendChild(deckItem(r)); });
+      g.gs.forEach(function (G) {
+        var li = el('li', 'fold'), h = el('button', 'fold-h'), ul = el('ul', 'list'), f = G.f;
+        h.type = 'button'; h.setAttribute('aria-expanded', String(!f.closed));
+        h.appendChild(el('span', 'chev', '▾')); h.appendChild(el('span', '', '📁 ' + f.name)); h.appendChild(el('span', 'cnt', plural(G.rows.length, 'deck')));
+        h.onclick = function () { var x = org(); x.folders.forEach(function (y) { if (y.id === f.id) y.closed = !y.closed; }); setOrg(x); render(load()); };
+        ul.hidden = !!f.closed;
+        G.rows.forEach(function (r) { ul.appendChild(deckItem(r)); });
+        if (!G.rows.length) ul.appendChild(el('li', 'fold-empty', 'Empty. Tap Organize to move decks here.'));
+        li.appendChild(h); li.appendChild(ul); list.appendChild(li);
+      });
+    }
+    $('orgbar').hidden = editing || (rows.length < 2 && !o.folders.length); $('orgedit').hidden = !editing;
+    $('sort-recent').setAttribute('aria-pressed', String(o.sort !== 'custom')); $('sort-custom').setAttribute('aria-pressed', String(o.sort === 'custom'));
+    $('org-class').hidden = !rows.some(function (r) { return r.info.course; });
     renderChecklist(); renderNewHere(); if (!updBusy) renderUpdate();
     var empty = $('empty');
     empty.hidden = rows.length > 0;
     if (!rows.length) empty.textContent = c ? 'No study files in the repo yet. Tap Add a deck below.' : 'Couldn’t load the list yet. Check your connection and tap Refresh.';
   }
+
+  /* ---------- folders and order (launcher 1.4): kept per site, synced through your private sync Gist ---------- */
+  var ORG = 'launcher:org:v1:' + REPO, SEEN = 'launcher:seen:v1:' + REPO, FOLDERS_FILE = 'unchalked-folders.json', editing = false, refocus = null, dragOn = false, renderLater = false;
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function cleanOrg(o) {
+    o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+    var ids = {}, out = { sort: o.sort === 'custom' ? 'custom' : 'recent', folders: [], in: {}, order: [], at: +o.at || 0, syncedAt: +o.syncedAt || 0 };
+    (Array.isArray(o.folders) ? o.folders : []).forEach(function (f) {
+      if (!f || typeof f.id !== 'string' || !/^f[\w-]{1,30}$/.test(f.id) || own(ids, f.id) || out.folders.length >= 100) return;
+      ids[f.id] = 1; out.folders.push({ id: f.id, name: String(f.name || '').trim().slice(0, 40) || 'Folder', closed: !!f.closed });
+    });
+    if (o.in && typeof o.in === 'object') Object.keys(o.in).slice(0, 2000).forEach(function (k) { if (typeof o.in[k] === 'string' && own(ids, o.in[k])) out.in[k] = o.in[k]; });
+    var seen = {}; (Array.isArray(o.order) ? o.order : []).slice(0, 2000).forEach(function (n) { if (typeof n === 'string' && !own(seen, n)) { seen[n] = 1; out.order.push(n); } });
+    return out;
+  }
+  function org() { return cleanOrg(jget(ORG, {})); }
+  function setOrg(o) { o.at = Date.now(); jset(ORG, o); orgDirty(); }
+  function seenData() { var x = jget(SEEN, {}); x = x && typeof x === 'object' && !Array.isArray(x) ? x : {}; if (!x.added || typeof x.added !== 'object') x.added = {}; if (!x.opened || typeof x.opened !== 'object') x.opened = {}; return x; }
+  function stampAdded(files) {   /* "added" = first time this browser saw the file; files already here the first time count as old */
+    var x = seenData(), first = !x.init, names = {}, ch = first;
+    files.forEach(function (f) { names[f.name] = 1; if (!own(x.added, f.name)) { x.added[f.name] = first ? 0 : Date.now(); ch = true; } });
+    if (files.length) ['added', 'opened'].forEach(function (k) { Object.keys(x[k]).forEach(function (n) { if (!own(names, n)) { delete x[k][n]; ch = true; } }); });
+    x.init = 1; if (ch) jset(SEEN, x); return x;
+  }
+  function markOpened(name) { var x = seenData(); x.opened[name] = Date.now(); jset(SEEN, x); }
+  function orgRename(from, to) {
+    var o = org(); if (own(o.in, from)) { o.in[to] = o.in[from]; delete o.in[from]; }
+    o.order = o.order.map(function (n) { return n === from ? to : n; }); setOrg(o);
+    var x = seenData(); ['added', 'opened'].forEach(function (k) { if (own(x[k], from)) { x[k][to] = x[k][from]; delete x[k][from]; } }); jset(SEEN, x);
+  }
+  function recentKey(r, sn) { return Math.max(+sn.opened[r.f.name] || 0, r.p.last || 0); }
+  function tie(a, b) { return String(a.info.course || '').localeCompare(b.info.course || '') || String(a.info.title).localeCompare(b.info.title) || a.f.name.localeCompare(b.f.name); }
+  function groups(rows, o, sn) {   /* -> {unf: rows not in a folder, gs: [{f, rows}]}, each sorted */
+    var cmpR = function (a, b) { return (recentKey(b, sn) - recentKey(a, sn)) || ((+sn.added[b.f.name] || 0) - (+sn.added[a.f.name] || 0)) || tie(a, b); };   /* last opened (or studied) first, then never-opened decks newest-added first */
+    var pos = {}; o.order.forEach(function (n, k) { pos[n] = k; });
+    var cmpC = function (a, b) { var x = own(pos, a.f.name) ? pos[a.f.name] : -1, y = own(pos, b.f.name) ? pos[b.f.name] : -1; return (x - y) || cmpR(a, b); };   /* decks not placed yet go on top */
+    var cmp = o.sort === 'custom' ? cmpC : cmpR, by = {}, unf = [];
+    o.folders.forEach(function (f) { by[f.id] = []; });
+    rows.forEach(function (r) { var fid = own(o.in, r.f.name) ? o.in[r.f.name] : ''; (fid && by[fid] ? by[fid] : unf).push(r); });
+    unf.sort(cmp);
+    var gs = o.folders.map(function (f, k) { by[f.id].sort(cmp); return { f: f, rows: by[f.id], k: k }; });
+    if (o.sort !== 'custom') gs.sort(function (a, b) {
+      var ra = a.rows[0], rb = b.rows[0];
+      return ((rb ? recentKey(rb, sn) : 0) - (ra ? recentKey(ra, sn) : 0)) || ((rb ? +sn.added[rb.f.name] || 0 : 0) - (ra ? +sn.added[ra.f.name] || 0 : 0)) || (a.k - b.k);
+    });
+    return { unf: unf, gs: gs };
+  }
+
+  function renderEdit(list, g) {
+    list.classList.add('editing');
+    var o = org();
+    var grip = function (label, kind) { var b = el('button', 'grip', '⠿'); b.type = 'button'; b.setAttribute('aria-label', label); b.dataset.kind = kind; return b; };
+    var sec = function (f, rows) {
+      var li = el('li', 'ed-sec' + (f ? '' : ' unf')), h = el('div', 'ed-head'), ul = el('ul', 'ed-decks');
+      li.dataset.f = f ? f.id : '';
+      if (f) {
+        h.appendChild(grip('Move folder ' + f.name + ' (drag, or arrow keys)', 'sec'));
+        h.appendChild(el('b', 'nm', '📁 ' + f.name)); h.appendChild(el('span', 'cnt', String(rows.length)));
+        var rn = el('button', 'btn sm', 'Rename'); rn.type = 'button'; rn.setAttribute('aria-label', 'Rename folder ' + f.name); rn.onclick = function () { renameFolder(f.id); };
+        var dl = el('button', 'btn sm danger', 'Delete'); dl.type = 'button'; dl.setAttribute('aria-label', 'Delete folder ' + f.name); dl.onclick = function () { deleteFolder(f.id); };
+        h.appendChild(rn); h.appendChild(dl);
+      } else { h.appendChild(el('b', 'nm', o.folders.length ? 'Not in a folder' : 'Your decks')); h.appendChild(el('span', 'cnt', String(rows.length))); }
+      rows.forEach(function (r) {
+        var i = r.info, d = el('li', 'ed-deck'), t = el('div', 'ed-t'), sel = el('select');
+        d.dataset.file = r.f.name;
+        d.appendChild(grip('Move ' + i.title + ' (drag, or arrow keys)', 'deck'));
+        t.appendChild(el('b', '', i.title)); t.appendChild(el('small', '', (i.course ? i.course + ' · ' : '') + r.f.name));
+        if (o.folders.length) {
+          sel.setAttribute('aria-label', 'Folder for ' + i.title);
+          [{ id: '', name: 'No folder' }].concat(o.folders).forEach(function (x) { var op = el('option', '', x.id ? '📁 ' + x.name : x.name); op.value = x.id; sel.appendChild(op); });
+          sel.value = f ? f.id : ''; sel.onchange = function () { moveTo(r.f.name, sel.value); };
+          t.appendChild(sel);
+        }
+        d.appendChild(t);
+        if (!IS_UPSTREAM && !i.other) { var x = el('button', 'btn sm danger x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + i.title + ' from your site'); x.onclick = function () { removeDeck(r.f.name, i.title); }; d.appendChild(x); }
+        ul.appendChild(d);
+      });
+      li.appendChild(h); li.appendChild(ul); list.appendChild(li);
+    };
+    sec(null, g.unf); g.gs.forEach(function (G) { sec(G.f, G.rows); });
+    list.querySelectorAll('.grip').forEach(function (b) {
+      var node = b.closest(b.dataset.kind === 'sec' ? '.ed-sec' : '.ed-deck');
+      b.addEventListener('pointerdown', function (e) { startDrag(e, b, node, b.dataset.kind); });
+      b.addEventListener('keydown', function (e) { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); keyMove(node, b.dataset.kind, e.key === 'ArrowUp' ? -1 : 1); } });
+    });
+    if (refocus) { var q = refocus.file != null ? '.ed-deck[data-file="' + CSS.escape(refocus.file) + '"] .grip' : '.ed-sec[data-f="' + CSS.escape(refocus.f) + '"] .grip'; var fb = list.querySelector(q); refocus = null; if (fb) fb.focus(); }
+  }
+  function commitDom(keepSort) {   /* the edit list's order on screen becomes the saved order */
+    var o = org(), by = {}, folders = [], inn = {}, order = [], onScreen = {};
+    o.folders.forEach(function (f) { by[f.id] = f; });
+    $('list').querySelectorAll('.ed-sec').forEach(function (sec) {
+      var fid = sec.dataset.f; if (fid && by[fid]) folders.push(by[fid]);
+      sec.querySelectorAll('.ed-deck').forEach(function (d) { var n = d.dataset.file; onScreen[n] = 1; order.push(n); if (fid && by[fid]) inn[n] = fid; });
+    });
+    Object.keys(o.in).forEach(function (n) { if (!own(onScreen, n)) inn[n] = o.in[n]; });   /* decks the list isn't showing right now keep their folder */
+    o.order.forEach(function (n) { if (!own(onScreen, n)) order.push(n); });
+    var switched = !keepSort && o.sort !== 'custom';
+    o.folders = folders; o.in = inn; o.order = order; if (!keepSort) o.sort = 'custom';
+    setOrg(o); render(load(), switched ? 'Sorting by My order now (tap Recent to go back).' : null);
+  }
+  function startDrag(e, grip, node, kind) {
+    if (e.button > 0 || !node) return;
+    e.preventDefault();
+    try { grip.setPointerCapture(e.pointerId); } catch (x) {}
+    var list = $('list'), fromSec = node.closest('.ed-sec'), fromPrev = node.previousElementSibling, startY = e.clientY, moved = false;
+    dragOn = true; renderLater = false;
+    if (kind === 'sec') node.classList.add('shut');
+    var rc = node.getBoundingClientRect(), dy = e.clientY - rc.top, ph = el('li', 'ph'), lastX = e.clientX, lastY = e.clientY, raf = 0;
+    ph.style.height = rc.height + 'px';
+    node.parentNode.insertBefore(ph, node);
+    node.classList.add('dragging'); node.style.position = 'fixed'; node.style.left = rc.left + 'px'; node.style.top = rc.top + 'px'; node.style.width = rc.width + 'px';
+    function place() {
+      node.style.top = (lastY - dy) + 'px';
+      var t = document.elementFromPoint(lastX, lastY); if (!t || !list.contains(t)) return;
+      if (kind === 'deck') {
+        var d = t.closest('.ed-deck');
+        if (d && d !== node) { var b = d.getBoundingClientRect(); d.parentNode.insertBefore(ph, lastY < b.top + b.height / 2 ? d : d.nextSibling); return; }
+        var s2 = t.closest('.ed-sec'); if (!s2) return;
+        var ul = s2.querySelector('.ed-decks');
+        if (t.closest('.ed-head')) ul.insertBefore(ph, ul.firstChild); else if (!ul.querySelector('.ed-deck:not(.dragging)')) ul.appendChild(ph);
+      } else {
+        var s3 = t.closest('.ed-sec');
+        if (s3 && s3 !== node && !s3.classList.contains('unf')) { var b3 = s3.getBoundingClientRect(); s3.parentNode.insertBefore(ph, lastY < b3.top + b3.height / 2 ? s3 : s3.nextSibling); }
+      }
+    }
+    function tick() {   /* scroll the page while dragging near the top or bottom edge */
+      var m = 70, v = lastY < m ? -(m - lastY) / 4 : lastY > innerHeight - m ? (lastY - innerHeight + m) / 4 : 0;
+      if (v && moved) { scrollBy(0, v); place(); }
+      raf = requestAnimationFrame(tick);
+    }
+    raf = requestAnimationFrame(tick);
+    function mv(ev) { lastX = ev.clientX; lastY = ev.clientY; if (Math.abs(lastY - startY) > 3) moved = true; if (moved) place(); }
+    function up() {
+      cancelAnimationFrame(raf);
+      grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
+      node.classList.remove('dragging', 'shut'); node.removeAttribute('style');
+      ph.parentNode.replaceChild(node, ph);
+      dragOn = false;
+      var toSec = node.closest('.ed-sec');
+      if (node.previousElementSibling === fromPrev && toSec === fromSec && node.parentNode === (kind === 'sec' ? list : fromSec.querySelector('.ed-decks'))) { if (renderLater) render(load()); return; }   /* dropped where it was */
+      refocus = kind === 'sec' ? { f: node.dataset.f } : { file: node.dataset.file };
+      commitDom(kind === 'deck' && toSec !== fromSec);   /* only moved into another folder: keep Recent sorting */
+    }
+    grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
+  }
+  function keyMove(node, kind, dir) {
+    var list = $('list'), keep = false;
+    if (kind === 'sec') {
+      var sib = dir < 0 ? node.previousElementSibling : node.nextElementSibling;
+      if (!sib || sib.classList.contains('unf')) return;
+      list.insertBefore(node, dir < 0 ? sib : sib.nextSibling);
+    } else {
+      var s = dir < 0 ? node.previousElementSibling : node.nextElementSibling;
+      if (s) node.parentNode.insertBefore(node, dir < 0 ? s : s.nextSibling);
+      else {   /* past the end of this folder: into the next (or previous) one */
+        var sec = node.closest('.ed-sec'), other = dir < 0 ? sec.previousElementSibling : sec.nextElementSibling;
+        if (!other) return;
+        var ul = other.querySelector('.ed-decks'); if (dir < 0) ul.appendChild(node); else ul.insertBefore(node, ul.firstChild);
+        keep = true;
+      }
+    }
+    refocus = kind === 'sec' ? { f: node.dataset.f } : { file: node.dataset.file };
+    commitDom(keep);
+  }
+  function moveTo(name, fid) {
+    var o = org(); if (fid) o.in[name] = fid; else delete o.in[name];
+    var firstThere = null; o.order = o.order.filter(function (n) { return n !== name; });
+    o.order.some(function (n) { if ((own(o.in, n) ? o.in[n] : '') === fid && n !== name) { firstThere = n; return true; } return false; });
+    var k = firstThere ? o.order.indexOf(firstThere) : o.order.length; o.order.splice(k, 0, name);   /* lands on top of that folder */
+    setOrg(o); refocus = { file: name }; render(load());
+  }
+  function newFolderId() { return 'f' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+  function askName(q, d) { var n = prompt(q, d || ''); return n == null ? null : String(n).trim().slice(0, 40); }
+  function newFolder() {
+    var n = askName('Folder name (for example a class, like FIN 331):'); if (!n) return;
+    var o = org(); var id = newFolderId(); o.folders.unshift({ id: id, name: n, closed: false }); setOrg(o); refocus = { f: id }; render(load(), 'Made folder “' + n + '”. Drag decks into it, or pick it under a deck.');
+  }
+  function renameFolder(id) {
+    var o = org(), f = o.folders.filter(function (x) { return x.id === id; })[0]; if (!f) return;
+    var n = askName('Rename folder:', f.name); if (!n) return; f.name = n; setOrg(o); render(load());
+  }
+  function deleteFolder(id) {
+    var o = org(), f = o.folders.filter(function (x) { return x.id === id; })[0]; if (!f) return;
+    if (!confirm('Delete the folder “' + f.name + '”?\n\nIts decks stay on your site; they just move out of the folder.')) return;
+    o.folders = o.folders.filter(function (x) { return x.id !== id; });
+    Object.keys(o.in).forEach(function (n) { if (o.in[n] === id) delete o.in[n]; });
+    setOrg(o); render(load(), 'Deleted folder “' + f.name + '”.');
+  }
+  function groupByClass() {
+    var c = load(), o = org(), made = 0, moved = 0, byName = {};
+    o.folders.forEach(function (f) { byName[f.name.toLowerCase()] = f; });
+    (c ? c.files : []).forEach(function (fl) {
+      var i = (c.decks[fl.name] || {}).info || {}, cn = String(i.course || '').trim().slice(0, 40);
+      if (!cn || (own(o.in, fl.name) && o.folders.some(function (f) { return f.id === o.in[fl.name]; }))) return;
+      var f = byName[cn.toLowerCase()];
+      if (!f) { f = { id: newFolderId() + made, name: cn, closed: false }; o.folders.push(f); byName[cn.toLowerCase()] = f; made++; }
+      o.in[fl.name] = f.id; moved++;
+    });
+    if (!moved) { $('status').textContent = 'Nothing to group: every deck with a class name is already in a folder.'; return; }
+    setOrg(o); render(load(), 'Put ' + plural(moved, 'deck') + ' into folders by class' + (made ? ' (' + plural(made, 'new folder') + ')' : '') + '.');
+  }
+  function setEditing(on) { editing = on; render(load()); if (on) { var b = $('org-done'); if (b) b.focus(); } else { var o = $('org-btn'); if (o) o.focus(); } }
+
+  /* sync: one small file in your private sync Gist holds every site's folders; the newest change wins */
+  var orgTimer = 0, orgBusy = false;
+  function orgDirty() { if (!syncCfg() || IS_UPSTREAM) return; clearTimeout(orgTimer); orgTimer = setTimeout(orgPush, 1500); }
+  function readFolders(cfg, create) {   /* -> {id, repos}, or null when it couldn't be read */
+    return syncGistId(cfg, create).then(function (gid) {
+      if (!gid) return { id: '', repos: {} };
+      return gh('/gists/' + gid, { token: cfg.token }).then(function (r) {
+        if (r.status === 404) { patchSync({ gistId: '' }); cfg.gistId = ''; return null; }
+        if (r.status !== 200) return null;
+        var f = r.json && r.json.files && r.json.files[FOLDERS_FILE], x = null;
+        try { x = f && typeof f.content === 'string' ? JSON.parse(f.content) : null; } catch (e) { x = null; }
+        return { id: gid, repos: x && x.app === 'unchalked-folders' && x.repos && typeof x.repos === 'object' && !Array.isArray(x.repos) ? x.repos : {} };
+      });
+    });
+  }
+  function adopt(t) { var n = cleanOrg(t); n.at = +t.at || Date.now(); n.syncedAt = Date.now(); jset(ORG, n); render(load()); }
+  function orgPush() {
+    var cfg = syncCfg(); if (!cfg || IS_UPSTREAM) return Promise.resolve();
+    if (orgBusy) { orgDirty(); return Promise.resolve(); }
+    orgBusy = true;
+    return readFolders(cfg, true).then(function (got) {
+      if (!got || !got.id) return;
+      var mine = org(), t = got.repos[REPO];
+      if (t && (+t.at || 0) > mine.at) { adopt(t); return; }   /* changed on another device more recently */
+      got.repos[REPO] = { sort: mine.sort, folders: mine.folders, in: mine.in, order: mine.order, at: mine.at };
+      var files = {}; files[FOLDERS_FILE] = { content: JSON.stringify({ app: 'unchalked-folders', v: 1, repos: got.repos }) };
+      return gh('/gists/' + got.id, { method: 'PATCH', token: cfg.token, body: { files: files } }).then(function (r) { if (r.status === 200) { var o = org(); o.syncedAt = Date.now(); jset(ORG, o); } });
+    }).catch(function () {}).then(function () { orgBusy = false; });
+  }
+  function orgPull(force) {
+    var cfg = syncCfg(), o = org(); if (!cfg || IS_UPSTREAM || orgBusy) return Promise.resolve();
+    if (!force && o.syncedAt && Date.now() - o.syncedAt < 10 * 60e3) return Promise.resolve();
+    orgBusy = true;
+    return readFolders(cfg, false).then(function (got) {
+      if (!got) return;
+      var t = got.repos[REPO], cur = org(), ta = t ? +t.at || 0 : 0;
+      if (t && ta > cur.at) { adopt(t); return; }
+      cur.syncedAt = Date.now(); jset(ORG, cur);
+      if (cur.at > ta) setTimeout(orgPush, 0);   /* changes made here while offline */
+    }).catch(function () {}).then(function () { orgBusy = false; });
+  }
+  $('sort-recent').onclick = function () { var o = org(); if (o.sort === 'recent') return; o.sort = 'recent'; setOrg(o); render(load()); };
+  $('sort-custom').onclick = function () { var o = org(); if (o.sort === 'custom') return; o.sort = 'custom'; setOrg(o); render(load()); };
+  $('org-btn').onclick = function () { setEditing(true); };
+  $('org-done').onclick = function () { setEditing(false); };
+  $('org-new').onclick = newFolder;
+  $('org-class').onclick = groupByClass;
 
   var busy = false;
   function listContents(useToken) {
@@ -516,7 +829,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       if (exp) cfg.expiresAt = exp;
       if (!prev || prev.login !== login) { try { localStorage.removeItem(ME); localStorage.removeItem(BL); localStorage.removeItem(BC); } catch (e2) {} }   /* a different GitHub account: forget the old account's buddy card and list */
       try { localStorage.setItem(SYNC, JSON.stringify(cfg)); } catch (e) { throw new Error('This browser wouldn’t save the token (private browsing?).'); }
-      renderSync(); refreshBranch(); buddySync(true);
+      renderSync(); refreshBranch(); buddySync(true); orgPull(true);
       openToken(false);
       msg('tok-msg', 'ok', 'Connected as <b>' + esc(login) + '</b>. ' + (g.id ? 'Found your sync Gist; ' : 'Your first deck you open will create the sync Gist; ') + 'every deck on this site will sync in this browser.');
     }).catch(function (e) { msg('tok-msg', 'bad', e.message); }).then(function () { if ($('tok-go')) $('tok-go').disabled = false; });
@@ -1074,7 +1387,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
         var c = load() || { files: [], decks: {} };
         var old = c.decks[name]; c.files = c.files.filter(function (f) { return f.name !== name; }); delete c.decks[name];
         c.files.push({ name: to, sha: newSha }); c.decks[to] = { sha: newSha, info: old ? old.info : parse(to, text) };
-        pending[to] = hash(text); save(c); render(c, d.status === 200 ? 'Renamed to ' + to + '.' : 'Copied to ' + to + ', but the old file could not be removed: ' + writeErr(d)); watch(to, 0);
+        orgRename(name, to); pending[to] = hash(text); save(c); render(c, d.status === 200 ? 'Renamed to ' + to + '.' : 'Copied to ' + to + ', but the old file could not be removed: ' + writeErr(d)); watch(to, 0);
       });
     }).catch(function (e) { $('status').textContent = e.message; });
   }
@@ -1258,9 +1571,9 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   if (IS_UPSTREAM) { $('add-deck').hidden = true; $('syncbar').hidden = true; }   /* the template's demo site: visitors can't add decks or sync there */
   renderSync(); refreshBranch(); renderChecklist(); renderNewHere(); renderUpdate();
   $('ver-line').textContent = 'Launcher ' + LAUNCHER_VERSION;
-  $('refresh').addEventListener('click', function () { refresh(true).then(function () { checkUpdates(true); checkTemplate(true); buddySync(true); }); });
+  $('refresh').addEventListener('click', function () { refresh(true).then(function () { checkUpdates(true); checkTemplate(true); buddySync(true); orgPull(true); }); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) { var c = load(); if (c) render(c); renderSync(); } });   /* back from a deck: refresh "Studied" times and sync status */
-  refresh(false).then(function () { checkUpdates(false); checkTemplate(false); buddySync(false); });
+  refresh(false).then(function () { checkUpdates(false); checkTemplate(false); buddySync(false); orgPull(false); });
 })();
 </script>
 </body>
