@@ -177,6 +177,9 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
 .lrow a.t{flex:1;min-width:0;text-decoration:none;color:var(--text)}
 .lrow a.t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lrow .acts{display:flex;gap:6px;flex:none}
+.pinned{margin:0 0 14px}
+.pinned .list{margin-top:6px}
+.btn.pin[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -195,6 +198,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   <div class="syncbar" id="syncbar"><span class="dot" aria-hidden="true"></span><span class="txt" id="sync-txt"></span><button type="button" class="btn sm" id="sync-btn">Set up</button></div>
   <div class="syncbar" id="buddybar" hidden><span class="ic" aria-hidden="true">👥</span><span class="txt" id="buddy-txt"></span><button type="button" class="btn sm" id="buddy-btn">Buddies</button></div>
   <section class="local" id="local" hidden aria-labelledby="local-h"></section>
+  <section class="pinned" id="pinned" hidden aria-labelledby="pin-h"><h2 class="rec-h" id="pin-h">📌 Pinned</h2><ul class="list" id="pin-list"></ul></section>
   <section class="recent" id="recent" hidden aria-labelledby="rec-h"><h2 class="rec-h" id="rec-h">Recently opened</h2><div class="rec-grid" id="rec-grid"></div></section>
   <div class="orgbar" id="orgbar" hidden>
     <div class="seg" role="group" aria-label="Sort decks"><button type="button" id="sort-recent" aria-pressed="true">Recent</button><button type="button" id="sort-custom" aria-pressed="false">My order</button></div>
@@ -260,7 +264,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     return DEFAULT_REPO;
   }
   var REPO = repoName(), BRANCH = 'main';
-  var LAUNCHER_VERSION = '1.6';
+  var LAUNCHER_VERSION = '1.7';
   var UPSTREAM = (function () { var q = new URLSearchParams(location.search).get('upstream'); return q && LOCAL_OK.test(q) ? q : 'https://unchalked.github.io/unchalked/'; })();   /* the UnChalked template this site follows for updates */
   var IS_UPSTREAM = REPO.toLowerCase() === 'unchalked/unchalked' || new URL('./', location.href).href === UPSTREAM;
   $('repo-link').href = 'https://github.com/' + REPO;
@@ -376,7 +380,11 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       var info = (c.decks[f.name] || {}).info || { title: f.name, other: true };
       return { f: f, info: info, p: info.id ? progressOf(info.id) : { answers: 0, last: 0, mastered: 0 } };
     });
-    var o = org(), sn = c ? stampAdded(c.files) : seenData(), g = groups(rows, o, sn);
+    var o = org(), sn = c ? stampAdded(c.files) : seenData();
+    var byName = {}; rows.forEach(function (r) { byName[r.f.name] = r; });
+    var pinRows = o.pinned.filter(function (n) { return own(byName, n); }).map(function (n) { return byName[n]; }), isPin = {};
+    pinRows.forEach(function (r) { isPin[r.f.name] = 1; });
+    var g = groups(editing ? rows : rows.filter(function (r) { return !isPin[r.f.name]; }), o, sn);
     function deckItem(r) {
       var i = r.info, li = el('li', 'item'), a = el('a', 'card');
       a.href = encodeURI(r.f.name);
@@ -408,6 +416,10 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
           up.onclick = function () { openAdd({ link: i.sharedFrom.url, target: r.f.name }); };
           acts.appendChild(up);
         }
+        var pin = el('button', 'btn sm pin', isPin[r.f.name] ? '📌 Unpin' : '📌 Pin'); pin.type = 'button';
+        pin.setAttribute('aria-pressed', String(!!isPin[r.f.name])); pin.setAttribute('aria-label', (isPin[r.f.name] ? 'Unpin ' : 'Pin ') + i.title + (isPin[r.f.name] ? '' : ' to the top'));
+        pin.onclick = function () { togglePin(r.f.name, i.title); };
+        acts.appendChild(pin);
         var sh = el('button', 'btn sm', 'Share with friends'); sh.type = 'button'; sh.setAttribute('aria-label', 'Share ' + i.title + ' with friends');
         sh.onclick = function () { shareDeck(r.f.name, i.title); };
         acts.appendChild(sh);
@@ -437,7 +449,9 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       g.unf.forEach(function (r) { list.appendChild(deckItem(r)); });
       g.tree.forEach(function (G) { list.appendChild(foldItem(G)); });
     }
-    var rec = editing ? [] : rows.filter(function (r) { return recentKey(r, sn) > 0; }).sort(function (a, b) { return recentKey(b, sn) - recentKey(a, sn); }).slice(0, 3);
+    var pl = $('pin-list'); pl.textContent = ''; $('pinned').hidden = editing || !pinRows.length;
+    if (!editing) pinRows.forEach(function (r) { pl.appendChild(deckItem(r)); });
+    var rec = editing ? [] : rows.filter(function (r) { return recentKey(r, sn) > 0 && !isPin[r.f.name]; }).sort(function (a, b) { return recentKey(b, sn) - recentKey(a, sn); }).slice(0, 3);
     var grid = $('rec-grid'); grid.textContent = '';
     $('recent').hidden = !rec.length || (rows.length <= 3 && !o.folders.length);   /* with 3 decks or fewer and no folders it would just repeat the list */
     rec.forEach(function (r) {
@@ -463,7 +477,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function cleanOrg(o) {
     o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
-    var ids = {}, out = { sort: o.sort === 'custom' ? 'custom' : 'recent', folders: [], in: {}, order: [], at: +o.at || 0, syncedAt: +o.syncedAt || 0 };
+    var ids = {}, out = { sort: o.sort === 'custom' ? 'custom' : 'recent', folders: [], in: {}, order: [], pinned: [], at: +o.at || 0, syncedAt: +o.syncedAt || 0 };
     (Array.isArray(o.folders) ? o.folders : []).forEach(function (f) {
       if (!f || typeof f.id !== 'string' || !/^f[\w-]{1,30}$/.test(f.id) || own(ids, f.id) || out.folders.length >= 100) return;
       ids[f.id] = 1; out.folders.push({ id: f.id, name: String(f.name || '').trim().slice(0, 40) || 'Folder', closed: !!f.closed, parent: typeof f.parent === 'string' ? f.parent : '' });
@@ -477,7 +491,15 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     });
     if (o.in && typeof o.in === 'object') Object.keys(o.in).slice(0, 2000).forEach(function (k) { if (typeof o.in[k] === 'string' && own(ids, o.in[k])) out.in[k] = o.in[k]; });
     var seen = {}; (Array.isArray(o.order) ? o.order : []).slice(0, 2000).forEach(function (n) { if (typeof n === 'string' && !own(seen, n)) { seen[n] = 1; out.order.push(n); } });
+    var pz = {}; (Array.isArray(o.pinned) ? o.pinned : []).forEach(function (n) { if (typeof n === 'string' && n && !own(pz, n) && out.pinned.length < PIN_MAX) { pz[n] = 1; out.pinned.push(n); } });   /* v1.7 */
     return out;
+  }
+  var PIN_MAX = 6;
+  function togglePin(name, title) {
+    var o = org(), k = o.pinned.indexOf(name);
+    if (k >= 0) { o.pinned.splice(k, 1); $('status').textContent = 'Unpinned ' + title + '.'; }
+    else { if (o.pinned.length >= PIN_MAX) { $('status').textContent = 'You can pin up to ' + PIN_MAX + ' decks. Unpin one first.'; return; } o.pinned.push(name); $('status').textContent = 'Pinned ' + title + ' to the top.'; }
+    setOrg(o); render(load());
   }
   function org() { return cleanOrg(jget(ORG, {})); }
   function setOrg(o) { o.at = Date.now(); jset(ORG, o); orgDirty(); }
@@ -491,7 +513,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   function markOpened(name) { var x = seenData(); x.opened[name] = Date.now(); jset(SEEN, x); }
   function orgRename(from, to) {
     var o = org(); if (own(o.in, from)) { o.in[to] = o.in[from]; delete o.in[from]; }
-    o.order = o.order.map(function (n) { return n === from ? to : n; }); setOrg(o);
+    o.order = o.order.map(function (n) { return n === from ? to : n; }); o.pinned = o.pinned.map(function (n) { return n === from ? to : n; }); setOrg(o);
     var x = seenData(); ['added', 'opened'].forEach(function (k) { if (own(x[k], from)) { x[k][to] = x[k][from]; delete x[k][from]; } }); jset(SEEN, x);
   }
   function recentKey(r, sn) { return Math.max(+sn.opened[r.f.name] || 0, r.p.last || 0); }
@@ -742,7 +764,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       if (!got || !got.id) return;
       var mine = org(), t = got.repos[REPO];
       if (t && (+t.at || 0) > mine.at) { adopt(t); return; }   /* changed on another device more recently */
-      got.repos[REPO] = { sort: mine.sort, folders: mine.folders, in: mine.in, order: mine.order, at: mine.at };
+      got.repos[REPO] = { sort: mine.sort, folders: mine.folders, in: mine.in, order: mine.order, pinned: mine.pinned, at: mine.at };
       var files = {}; files[FOLDERS_FILE] = { content: JSON.stringify({ app: 'unchalked-folders', v: 1, repos: got.repos }) };
       return gh('/gists/' + got.id, { method: 'PATCH', token: cfg.token, body: { files: files } }).then(function (r) { if (r.status === 200) { var o = org(); o.syncedAt = Date.now(); jset(ORG, o); } });
     }).catch(function () {}).then(function () { orgBusy = false; });

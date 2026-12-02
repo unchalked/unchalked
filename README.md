@@ -40,6 +40,7 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 - **Folders:** tap the **✎ pencil** to organize. Drop one deck on another to make a folder, drop a folder on a folder's name to nest it (up to 3 levels), drag ⠿ to reorder, or tap **Group by class**. You can remove decks there too. Sort by **Recent** (last opened, then newest added) or **My order**. Your 3 most recently opened decks also sit at the top. With sync on, your folders follow you to your other devices.
 - **Edit a deck:** open it, change it in **Edit**, then tap **Save to my site**. Your changes show on all your devices, and friends who added the deck see **Update available**. **Save as HTML** (under **▾**) downloads a file instead.
 - **Set up your phone:** tap **Token → Set up my phone** on your computer and scan the QR code with your phone's camera. Only do this when nobody else can see your screen. On iPhone, the Home Screen app keeps its own storage, so paste the token there once (your site shows a **Copy token** button).
+- **Pin decks:** tap **📌 Pin** on a deck to keep it at the very top (up to 6). Pins sync to your other devices.
 - **Rename or remove decks** with the **⋯** button on each card.
 - **Send feedback** with the link at the bottom of your site, or in any deck's **Settings**.
 
@@ -84,4 +85,4 @@ Otherwise, you are guiding a student through setting up UnChalked. They do every
 
 Questions or ideas: use **Send feedback** in UnChalked.
 
-Current version: launcher 1.6 · app 5.3
+Current version: launcher 1.7 · app 5.3
