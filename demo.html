@@ -222,6 +222,15 @@ main{padding:20px 16px 64px;outline:none}
 .btn.sm{padding:5px 10px;font-size:.85rem;min-height:32px;border-radius:8px}
 .btn[disabled],.btn[aria-disabled="true"]{opacity:.5;cursor:not-allowed}
 .btn svg{width:16px;height:16px}
+.split{position:relative;display:inline-flex}
+.split>.btn:first-child{border-top-right-radius:0;border-bottom-right-radius:0}
+.split>details>summary{list-style:none;border-top-left-radius:0;border-bottom-left-radius:0;border-left:1px solid color-mix(in srgb,var(--accent-ink) 35%,transparent);padding-left:9px;padding-right:9px;height:100%}
+.split>details>summary::-webkit-details-marker{display:none}
+.split>details:not(.primary)>summary{border-left-color:var(--border-strong)}
+.split-menu{position:absolute;left:0;top:calc(100% + 4px);z-index:30;min-width:15em;max-width:calc(100vw - 32px);background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;box-shadow:var(--shadow);padding:6px;display:flex;flex-direction:column;gap:2px}
+.split-menu .btn{justify-content:flex-start;border-color:transparent;background:transparent;width:100%;text-align:left}
+.split-menu .btn:hover{background:var(--surface-2)}
+.split-menu .tiny{margin:2px 10px 6px;color:var(--muted)}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .spacer{flex:1}
@@ -542,7 +551,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
    (esc) before the small inline subset is applied (fmt).
    ===================================================================== */
 var LS = 'studytool:';
-var VERSION = '5.2';
+var VERSION = '5.3';
 
 /* ---------- utilities ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -1165,7 +1174,9 @@ function setDeck(deck, report) {
 }
 function saveWorkingCopy() {
   if (S.embeddedDeck && deckStr(S.deck) === deckStr(S.embeddedDeck)) { store.del(wcKey()); S.wc = null; return; }
+  var siteHash = S.wc && S.wc.siteHash;   /* v5.3: remember what was last saved to the site, so the next save isn't mistaken for a conflict */
   S.wc = { schema: 1, base: S.embeddedHash, deck: S.deck, modifiedAt: Date.now(), savedAt: 0, savedName: '' };
+  if (siteHash) S.wc.siteHash = siteHash;
   store.setJSON(wcKey(), S.wc);
 }
 function commitDeck(deck, msg) {
@@ -1177,9 +1188,29 @@ function commitDeck(deck, msg) {
   render();
   return true;
 }
+var LOCAL_KEY = 'unchalked:local:v1';   /* v5.3: decks kept in this browser (local mode, written by setup.html and the public launcher) */
+function localRead() { try { var x = JSON.parse(localStorage.getItem(LOCAL_KEY)); return isObj(x) && Array.isArray(x.decks) ? x : { v: 1, decks: [] }; } catch (e) { return { v: 1, decks: [] }; } }
+function localDeckText() {
+  var id = new URLSearchParams(location.search).get('local'); if (!id) return null;
+  var hit = localRead().decks.filter(function (x) { return isObj(x) && x.id === id && typeof x.json === 'string'; })[0];
+  if (!hit) { S.localMissing = id; return null; }
+  S.localId = id; return hit.json;
+}
+function saveLocal() {
+  if (!S.localId || !S.deck) return;
+  var d = localRead(), oldId = S.localId, newId = S.deck.meta.id, old = d.decks.filter(function (x) { return isObj(x) && x.id === oldId; })[0] || {};
+  var entry = { id: newId, title: plain(S.deck.meta.title), course: plain(S.deck.meta.course || ''), json: JSON.stringify(S.deck), addedAt: old.addedAt || Date.now(), updatedAt: Date.now() };
+  if (old.from) entry.from = old.from;
+  d.decks = d.decks.filter(function (x) { return !isObj(x) || (x.id !== oldId && x.id !== newId); }); d.decks.push(entry); d.v = 1;
+  try { localStorage.setItem(LOCAL_KEY, JSON.stringify(d)); } catch (e) { toast('This browser’s storage is full or blocked. Use Save as HTML to keep your changes in a file.'); return; }
+  store.del(wcKey()); S.wc = null; S.embeddedDeck = clone(S.deck); S.embeddedHash = hashStr(deckStr(S.deck));
+  if (newId !== oldId) { S.localId = newId; S.fileId = newId; try { var q = new URLSearchParams(location.search); q.set('local', newId); history.replaceState(null, '', location.pathname + '?' + q.toString() + location.hash); } catch (e2) {} }
+  toast('Saved in this browser.'); renderBanners(); render();
+}
 function loadInitialDeck() {
   var el = document.getElementById('deck-data');
-  var text = el ? el.textContent : '';
+  var text = el ? el.textContent : '', lt = localDeckText();
+  if (lt != null) text = lt;
   var parsed = parseDeckText(text, false), rep;
   if (parsed.ok) { rep = validateDeck(parsed.value); }
   else { rep = { fatal: true, errors: [{ level: 'error', path: 'JSON', msg: 'The deck JSON could not be read: ' + parsed.error.msg + (parsed.error.line ? ' (line ' + parsed.error.line + ', column ' + parsed.error.col + ')' : ''), snippet: parsed.error.snippet }], warnings: [] }; }
@@ -1237,6 +1268,89 @@ function download(name, text, type) {
   a.href = url; a.download = name; a.style.display = 'none';
   document.body.appendChild(a); a.click();
   setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+}
+/* ---- v5.3: Save to my site. On the person's own GitHub Pages site, with the launcher's token connected (same browser
+   storage, studytool:sync), a save writes the updated deck file straight to the site's repository through the GitHub
+   contents API. The token is only sent to api.github.com, as before. Elsewhere (a downloaded file, the public demo,
+   someone else's site) only Save as HTML is offered. ---- */
+var LOCAL_HOST = /^(localhost|127\.0\.0\.1)$/i;
+function siteTarget() {   /* {repo, path, owner} for a deck page on a GitHub Pages site, else null */
+  var h = location.hostname, seg = location.pathname.split('/').filter(Boolean).map(function (x) { try { return decodeURIComponent(x); } catch (e) { return x; } });
+  var file = seg[seg.length - 1] || '';
+  if (!/\.html?$/i.test(file) || /^(index|404)\.html?$/i.test(file)) return null;
+  if (LOCAL_HOST.test(h) && location.protocol === 'http:') {   /* local testing only: ?repo=owner/name */
+    var q = new URLSearchParams(location.search).get('repo');
+    return q && /^[\w.-]+\/[\w.-]+$/.test(q) ? { repo: q, path: file, owner: q.split('/')[0] } : null;
+  }
+  if (location.protocol !== 'https:' || !/^[a-z0-9-]+\.github\.io$/i.test(h)) return null;
+  var owner = h.split('.')[0];
+  var t = seg.length >= 2 ? { repo: owner + '/' + seg[0], path: seg.slice(1).join('/'), owner: owner } : { repo: owner + '/' + h, path: file, owner: owner };
+  return t.repo.toLowerCase() === 'unchalked/unchalked' ? null : t;   /* the public demo is nobody's own site */
+}
+function saveMode() {   /* 'local' = kept in this browser, 'site' = linked to GitHub, 'own' = own site but not connected, 'file' = Save as HTML only */
+  if (S.localId) return 'local';
+  var t = siteTarget(); if (!t) return 'file';
+  return syncOn() && SY.cfg.login && SY.cfg.login.toLowerCase() === t.owner.toLowerCase() ? 'site' : 'own';
+}
+function closeSplits() { Array.prototype.forEach.call(document.querySelectorAll('.split details[open]'), function (d) { d.open = false; }); }
+function saveButtons(size, htmlLabel, id) {
+  var sz = size ? ' ' + size : '', m = saveMode(), idA = id ? ' id="' + id + '"' : '';
+  var html = '<button class="btn' + sz + '" data-action="save-html">' + esc(htmlLabel || 'Save as HTML') + '</button>';
+  if (m === 'local') return '<span class="split"><button class="btn primary' + sz + '" data-action="save-local"' + idA + '>Save in this browser</button>' +
+    '<details class="primary"><summary class="btn primary' + sz + '" aria-label="More ways to save">▾</summary><div class="split-menu" role="group" aria-label="More ways to save">' +
+    '<button class="btn' + sz + '" data-action="save-html">Save as HTML (download a file)</button><p class="tiny">A file is safe even if this browser’s data is cleared.</p></div></details></span>';
+  if (m === 'file') return '<button class="btn primary' + sz + '" data-action="save-html"' + idA + '>' + esc(htmlLabel || 'Save as HTML') + '</button>';
+  if (m === 'site') return '<span class="split"><button class="btn primary' + sz + '" data-action="save-site"' + idA + (S.siteSaving ? ' disabled' : '') + '>' + (S.siteSaving ? 'Saving…' : 'Save to my site') + '</button>' +
+    '<details class="primary"><summary class="btn primary' + sz + '" aria-label="More ways to save">▾</summary><div class="split-menu" role="group" aria-label="More ways to save">' +
+    '<button class="btn' + sz + '" data-action="save-html">Save as HTML (download a file)</button></div></details></span>';
+  return '<span class="split"><button class="btn primary' + sz + '" data-action="save-html"' + idA + '>' + esc(htmlLabel || 'Save as HTML') + '</button>' +
+    '<details><summary class="btn' + sz + '" aria-label="More ways to save">▾</summary><div class="split-menu" role="group" aria-label="More ways to save">' +
+    '<button class="btn' + sz + '" aria-disabled="true">Save to my site</button><p class="tiny">Connect GitHub first: open your <a href="./">launcher</a> and tap <b>Set up</b>. Then this saves straight to your site.</p></div></details></span>';
+}
+function b64utf8(str) { var b = new TextEncoder().encode(str), bin = ''; for (var i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(bin); }
+function deckHashOfHtml(text) {   /* the same fingerprint as S.embeddedHash, or '' */
+  var m = /<script type="application\/json" id="deck-data">([\s\S]*?)<\/script>/.exec(text || '');
+  if (!m) return ''; try { var pr = parseDeckText(m[1], false); if (!pr.ok) return ''; var r = validateDeck(pr.value); return r.fatal ? '' : hashStr(deckStr(r.deck)); } catch (e) { return ''; }
+}
+function siteErr(e, repo) {
+  var c = e && e.code;
+  if (c === 'auth') return 'GitHub rejected the token (expired?). Open your launcher, tap Token and connect a new one. Your edits are safe in this browser.';
+  if (c === 'forbidden' || c === 'notfound') return 'This token can’t change files in ' + repo + '. On GitHub, edit the token: Repository access → ' + repo.split('/')[1] + ', and Contents: Read and write. Your edits are safe in this browser.';
+  if (c === 'conflict') return 'The file changed on GitHub at the same moment. Tap Save to my site again.';
+  if (c === 'rate') return 'GitHub is limiting requests right now. Try again in a few minutes.';
+  if (c === 'offline') return 'You’re offline. Your edits are safe in this browser; save when you’re back online.';
+  return 'GitHub returned an error' + (e && e.status ? ' (' + e.status + ')' : '') + '. Try again, or use Save as HTML.';
+}
+function saveToSite(force) {
+  var t = siteTarget(); if (!t || saveMode() !== 'site' || S.siteSaving || !S.deck) return;
+  var path = '/repos/' + t.repo + '/contents/' + t.path.split('/').map(encodeURIComponent).join('/');
+  var deck = S.deck, deckId = deck.meta.id, html = buildHtml(deck), newHash = hashStr(deckStr(deck));
+  S.siteSaving = true; renderBanners(); if (S.view === 'edit') render();
+  var done = function () { S.siteSaving = false; renderBanners(); if (S.view === 'edit') render(); };
+  ghReq(path).then(function (cur) {
+    var sha = isObj(cur) && typeof cur.sha === 'string' ? cur.sha : '';
+    var b64 = isObj(cur) && typeof cur.content === 'string' ? cur.content.replace(/\s/g, '') : '';
+    var remote = '';
+    if (b64) { try { var bin = atob(b64), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); remote = deckHashOfHtml(new TextDecoder().decode(u)); } catch (e) { remote = ''; } }
+    var known = [S.embeddedHash, S.wc && S.wc.siteHash, newHash];
+    if (!force && remote && known.indexOf(remote) < 0) {   /* someone (another device, an update) changed the file since this page loaded */
+      done();
+      confirmBox('Replace the version on GitHub?', 'This deck file changed on your site since you opened it here (maybe from another device, or an update you added). Saving replaces that version with this one. The other version stays in your GitHub history.', 'Save anyway', function () { saveToSite(true); });
+      return null;
+    }
+    var body = { message: 'Edit ' + t.path + ' from the UnChalked app', content: b64utf8(html) };
+    if (sha) body.sha = sha;
+    return ghReq(path, { method: 'PUT', body: body }).then(function () {
+      if (!S.deck || S.deck.meta.id !== deckId) return null;
+      if (S.wc) { S.wc.siteSavedAt = Date.now(); S.wc.siteHash = newHash; store.setJSON(wcKey(), S.wc); }
+      done(); toast('Saved to your site. It’s live in about a minute.');
+      return null;
+    });
+  }).catch(function (e) {
+    if (e && e.code === 'http' && (e.status === 409 || e.status === 422)) e.code = 'conflict';
+    done(); toast(siteErr(e, t.repo));
+    var m = $('#sync-msg'); if (m) m.textContent = siteErr(e, t.repo);
+  });
 }
 function saveAsHtml() {
   var name = (slug(S.deck.meta.id) || 'unchalked') + '.html';
@@ -1424,10 +1538,13 @@ function renderBanners() {
   var b = $('#banners'); if (!b) return;
   var h = '';
   if (!store.ok) h += '<div class="banner warn" role="status"><span class="msg">Browser storage is blocked, so progress and edits last only until this tab closes.</span></div>';
+  if (S.localMissing) h += '<div class="banner warn" role="status"><span class="msg"><strong>That deck isn’t saved in this browser</strong> (browsing data may have been cleared, or it was saved in another browser). Showing the demo deck. If you downloaded it as a file, open the file instead.</span></div>';
   if (S.staleWc) h += '<div class="banner warn" role="status"><span class="msg"><strong>This file\'s deck changed</strong> since your in-browser edits from ' + esc(when(S.staleWc.modifiedAt)) + '. Showing the file\'s version.</span><button class="btn sm" data-action="wc-restore">Restore my edits</button><button class="btn sm ghost" data-action="wc-drop">Delete them</button></div>';
   if (S.wc && S.deck) {
-    if (S.wc.savedAt && S.wc.savedAt >= S.wc.modifiedAt) h += '<div class="banner info" role="status"><span class="msg">Updated file downloaded (<code>' + esc(S.wc.savedName) + '</code>). Open it to keep these changes; this copy still embeds the older deck.</span><button class="btn sm" data-action="save-html">Download again</button></div>';
-    else h += '<div class="banner warn" role="status"><span class="msg"><strong>Unsaved changes</strong>: your edits live only in this browser. Download an updated file to make them permanent.</span><button class="btn sm primary" data-action="save-html">Save as HTML</button><button class="btn sm" data-action="export-json">Export JSON</button><button class="btn sm ghost" data-action="wc-discard">Discard</button></div>';
+    var sm = saveMode();
+    if (S.wc.siteSavedAt && S.wc.siteSavedAt >= S.wc.modifiedAt) h += '<div class="banner info" role="status"><span class="msg"><strong>Saved to your site.</strong> It goes live in about a minute, on all your devices. Friends who added this deck will see <strong>Update available</strong>.</span></div>';
+    else if (S.wc.savedAt && S.wc.savedAt >= S.wc.modifiedAt && sm !== 'site') h += '<div class="banner info" role="status"><span class="msg">Updated file downloaded (<code>' + esc(S.wc.savedName) + '</code>). Open it to keep these changes; this copy still embeds the older deck.</span>' + saveButtons('sm', 'Download again') + '</div>';
+    else h += '<div class="banner warn" role="status"><span class="msg"><strong>Unsaved changes</strong>: your edits live only in this browser. ' + (sm === 'site' ? 'Save them to your site to keep them and see them on your other devices.' : sm === 'local' ? 'Save them in this browser, or download a file to keep them safe.' : 'Download an updated file to make them permanent.') + '</span>' + saveButtons('sm') + '<button class="btn sm" data-action="export-json">Export JSON</button><button class="btn sm ghost" data-action="wc-discard">Discard</button></div>';
   }
   if (S.report && !S.reportDismissed && S.view !== 'report') {
     var sk = S.report.warnings.filter(function (w) { return w.level === 'skipped'; }).length, fx = S.report.warnings.filter(function (w) { return w.level === 'fixed'; }).length;
@@ -2452,7 +2569,7 @@ var EDIT_TABS = [['deck', 'Deck & file'], ['chapters', 'Chapters'], ['objectives
 VIEWS.edit = function () {
   var d = S.deck, cnt = { chapters: d.chapters.length, objectives: d.objectives.length, terms: d.terms.length, questions: d.questions.length };
   var tabs = EDIT_TABS.map(function (t) { return t[0] === 'chapters' ? [t[0], lab('chapter', true)] : t[0] === 'objectives' ? [t[0], lab('objective', true)] : t; });
-  var h = '<div class="view-head"><h1 id="view-title" tabindex="-1">Edit deck</h1><p class="small muted">Edits are kept in this browser until you use <strong>Save as HTML</strong>.</p></div>' +
+  var h = '<div class="view-head"><h1 id="view-title" tabindex="-1">Edit deck</h1><p class="small muted">Edits are kept in this browser until you use <strong>' + ({ site: 'Save to my site', local: 'Save in this browser' }[saveMode()] || 'Save as HTML') + '</strong>.</p></div>' +
     '<div class="tabs" role="tablist" aria-label="Editor sections">' + tabs.map(function (t) {
       return '<button role="tab" id="tab-' + t[0] + '" aria-selected="' + (S.editTab === t[0]) + '" data-action="edit-tab" data-tab="' + t[0] + '">' + esc(t[1]) + (cnt[t[0]] != null ? ' <span class="count">' + cnt[t[0]] + '</span>' : '') + '</button>';
     }).join('') + '</div><div role="tabpanel" aria-labelledby="tab-' + S.editTab + '">';
@@ -2486,8 +2603,8 @@ function editDeckPanel() {
     '<fieldset><legend>Labels</legend><p class="help" style="margin:0">What your class calls these. Blank = the default.</p>' +
     [['chapter', 'Chapter'], ['objective', 'Objective'], ['topic', 'Topic']].map(function (k) { var L = isObj(m.labels) ? m.labels : {}; return field('m-lab-' + k[0], k[1], L[k[0]] || '', { ph: k[1] }); }).join('') + '</fieldset>' +
     '<div class="form-errors" id="meta-errors" role="alert"></div><div class="actions"><button class="btn primary" type="submit">Save details</button></div></form>' +
-    '<div class="card" style="margin-top:16px"><h2>File</h2><p class="small muted">Save as HTML downloads a complete copy of this app with the current deck inside. That file is the permanent version.</p><div class="actions">' +
-    '<button class="btn primary" data-action="save-html" id="btn-save-html">Save as HTML</button><button class="btn" data-action="export-json">Export deck JSON</button><button class="btn" data-action="new-deck">New blank deck</button>' +
+    '<div class="card" style="margin-top:16px"><h2>File</h2><p class="small muted">' + (saveMode() === 'local' ? 'This deck is kept in this browser. <b>Save in this browser</b> keeps your changes here; <b>Save as HTML</b> (under ▾) downloads a file, which stays safe even if this browser’s data is cleared.' : saveMode() === 'site' ? '<b>Save to my site</b> puts your changes on your UnChalked site (a new version of this deck file on GitHub), so they show on all your devices and friends who added it get the update. <b>Save as HTML</b> (under ▾) downloads a copy instead.' : 'Save as HTML downloads a complete copy of this app with the current deck inside. That file is the permanent version.' + (saveMode() === 'own' ? ' Connect GitHub in your launcher to save straight to your site instead.' : '')) + '</p><div class="actions">' +
+    saveButtons('', '', 'btn-save-html') + '<button class="btn" data-action="export-json">Export deck JSON</button><button class="btn" data-action="new-deck">New blank deck</button>' +
     (S.wc ? '<button class="btn danger" data-action="wc-discard">Discard in-browser edits</button>' : '') + '</div></div>' +
     '<div class="card" style="margin-top:16px"><h2>Progress</h2><p class="small muted">Back up your progress or move it to another browser or device.</p><div class="actions">' +
     '<button class="btn" data-action="export-progress">Export progress</button><label class="btn" for="progress-file">Import progress<input type="file" id="progress-file" accept=".json,application/json" data-change="progress-file" class="sr-only"></label>' +
@@ -3076,7 +3193,7 @@ function syncHelpHtml() {
     '<li>Give it a name and an <strong>Expiration</strong> that lasts the term (the default is 30 days; when it runs out, make a new one).</li>' +
     '<li>Repository access: <strong>Public repositories</strong> (read-only, nothing else).</li>' +
     '<li>Permissions: add the account permission <strong>Gists → Read and write</strong>.</li>' +
-    '<li><strong>Generate token</strong>, copy it, and paste it here on each device.</li></ol>' +
+    '<li><strong>Generate token</strong>, copy it, and paste it here on each device. <strong>GitHub shows it only once:</strong> save it in your password manager (Apple Passwords, Google Password Manager, Bitwarden…) before you leave that page, not in notes, email or a chat. Lost it? Make a new one; you lose nothing.</li></ol>' +
     '<p>Shortcut: <a href="' + esc(PAT_URL) + '" target="_blank" rel="noopener noreferrer">this link</a> opens the form with the name, a 1-year expiration and the Gists permission filled in. Classic tokens with only the <code>gist</code> scope also work. Treat the token like a password.</p></div>';
 }
 function syncBoxHtml() {
@@ -3261,7 +3378,9 @@ var A = {
   'qopt-add': function () { var r = readOptRows(); r.push({ src: -1, text: '', correct: false, concept: '', explain: '' }); $('#qopts').innerHTML = qOptRows(r); var t = $$('#qopts .oe-text'); t[t.length - 1].focus(); },
   'qopt-del': function (el) { var r = readOptRows(); r.splice(+el.dataset.i, 1); $('#qopts').innerHTML = qOptRows(r); },
   'qopt-move': function (el) { var r = readOptRows(), i = +el.dataset.i, j = i + (+el.dataset.d); if (j < 0 || j >= r.length) return; var t = r[i]; r[i] = r[j]; r[j] = t; $('#qopts').innerHTML = qOptRows(r); },
-  'save-html': saveAsHtml,
+  'save-html': function () { closeSplits(); saveAsHtml(); },
+  'save-site': function () { closeSplits(); saveToSite(false); },
+  'save-local': function () { closeSplits(); saveLocal(); },
   'export-json': exportJson,
   'copy-json': function () { copyText(JSON.stringify(S.deck, null, 2), 'Deck JSON'); },
   'goto-import': function () { S.editTab = 'import'; go('edit'); },
@@ -3488,6 +3607,8 @@ function bindEvents() {
   document.addEventListener('change', function (e) { var el = e.target.closest('[data-change]'); if (el && CHANGE[el.dataset.change]) CHANGE[el.dataset.change](el, e); });
   document.addEventListener('input', function (e) { var el = e.target.closest('[data-input]'); if (el && INPUT[el.dataset.input]) INPUT[el.dataset.input](el, e); });
   document.addEventListener('submit', function (e) { var f = e.target, n = f.dataset && f.dataset.submit; if (n && SUBMIT[n]) { e.preventDefault(); SUBMIT[n](f); } });
+  document.addEventListener('click', function (e) { if (!e.target.closest('.split')) closeSplits(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && document.querySelector('.split details[open]')) { var d = document.querySelector('.split details[open]'); d.open = false; var su = d.querySelector('summary'); if (su) su.focus(); e.stopPropagation(); } }, true);
   document.addEventListener('keydown', onKey);
   document.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target && e.target.id === 'sync-token') { e.preventDefault(); A['sync-connect'](); } });   /* Enter connects instead of submitting the Settings form */
   window.addEventListener('hashchange', applyHash);

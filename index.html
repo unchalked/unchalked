@@ -165,6 +165,18 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
 .rec b{font-size:.86rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .rec .ra{font-size:.7rem;color:var(--muted);margin-top:auto}
 .syncbar .ic{flex:none;font-size:1rem;line-height:1}
+.warnbox{border:1px solid var(--warn);background:var(--warn-soft);color:var(--text);border-radius:12px;padding:10px 12px;margin:10px 0;font-size:.9rem}
+.warnbox b:first-child{color:var(--warn)}
+.chkline{display:flex;gap:8px;align-items:flex-start;margin:10px 0 0;font-size:.92rem}
+.chkline input{margin-top:3px;width:18px;height:18px;flex:none}
+.qrbox{display:grid;place-items:center;margin:10px 0}
+.qrbox svg{width:min(260px,70vw);height:auto;border-radius:8px;border:6px solid #fff}
+.local{margin:0 0 16px}
+.local .list{margin-top:8px}
+.lrow{display:flex;gap:10px;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:10px 12px}
+.lrow a.t{flex:1;min-width:0;text-decoration:none;color:var(--text)}
+.lrow a.t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow .acts{display:flex;gap:6px;flex:none}
 </style>
 </head>
 <body>
@@ -182,6 +194,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   <section class="checklist" id="checklist" hidden aria-labelledby="cl-h"></section>
   <div class="syncbar" id="syncbar"><span class="dot" aria-hidden="true"></span><span class="txt" id="sync-txt"></span><button type="button" class="btn sm" id="sync-btn">Set up</button></div>
   <div class="syncbar" id="buddybar" hidden><span class="ic" aria-hidden="true">👥</span><span class="txt" id="buddy-txt"></span><button type="button" class="btn sm" id="buddy-btn">Buddies</button></div>
+  <section class="local" id="local" hidden aria-labelledby="local-h"></section>
   <section class="recent" id="recent" hidden aria-labelledby="rec-h"><h2 class="rec-h" id="rec-h">Recently opened</h2><div class="rec-grid" id="rec-grid"></div></section>
   <div class="orgbar" id="orgbar" hidden>
     <div class="seg" role="group" aria-label="Sort decks"><button type="button" id="sort-recent" aria-pressed="true">Recent</button><button type="button" id="sort-custom" aria-pressed="false">My order</button></div>
@@ -213,7 +226,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
 <dialog id="dlg-new" aria-labelledby="new-h"><div class="dlg">
   <div class="dlg-head"><h2 id="new-h">Get your own UnChalked</h2><button type="button" class="x" data-close aria-label="Close">✕</button></div>
   <div class="dlg-body" id="new-body"></div>
-  <div class="dlg-foot"><button type="button" class="btn" data-close>Close</button><a class="btn primary" id="new-tpl" target="_blank" rel="noopener" href="#">Use this template</a></div>
+  <div class="dlg-foot"><button type="button" class="btn" data-close>Close</button><a class="btn primary" id="new-tpl" target="_blank" rel="noopener" href="#">Open the setup guide</a></div>
 </div></dialog>
 
 <dialog id="dlg-buddy" aria-labelledby="bud-h"><div class="dlg">
@@ -247,7 +260,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     return DEFAULT_REPO;
   }
   var REPO = repoName(), BRANCH = 'main';
-  var LAUNCHER_VERSION = '1.5';
+  var LAUNCHER_VERSION = '1.6';
   var UPSTREAM = (function () { var q = new URLSearchParams(location.search).get('upstream'); return q && LOCAL_OK.test(q) ? q : 'https://unchalked.github.io/unchalked/'; })();   /* the UnChalked template this site follows for updates */
   var IS_UPSTREAM = REPO.toLowerCase() === 'unchalked/unchalked' || new URL('./', location.href).href === UPSTREAM;
   $('repo-link').href = 'https://github.com/' + REPO;
@@ -340,7 +353,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   }
 
   /* ---------- share ---------- */
-  function shareText(title) { return 'Here’s my UnChalked deck “' + title + '”. To add it: open your UnChalked launcher → Add a deck → From a link, and paste this link. New to UnChalked? It’s free: github.com/' + 'unchalked/unchalked'; }
+  function shareText(title, url) { return 'Here’s my UnChalked deck “' + title + '”. Already use UnChalked? Open your launcher → Add a deck → From a link, and paste the link below. New to UnChalked? It’s free, and you can start with no account: ' + UPSTREAM + 'setup.html?deck=' + encodeURIComponent(url); }
   function copy(text) {
     if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text).then(function () { return true; }, function () { return false; });
     var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select();
@@ -348,8 +361,8 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   }
   function shareDeck(name, title) {
     var url = new URL(encodeURI(name), location.href).href;
-    if (navigator.share) { navigator.share({ title: title, text: shareText(title), url: url }).catch(function () {}); return; }
-    copy(shareText(title) + '\n' + url).then(function (ok) { $('status').textContent = ok ? 'Link copied. Paste it to your friend.' : 'Copy this link: ' + url; });
+    if (navigator.share) { navigator.share({ title: title, text: shareText(title, url), url: url }).catch(function () {}); return; }
+    copy(shareText(title, url) + '\n' + url).then(function (ok) { $('status').textContent = ok ? 'Link copied. Paste it to your friend.' : 'Copy this link: ' + url; });
   }
 
   /* ---------- deck list ---------- */
@@ -862,10 +875,11 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     if (c && !replacing) {
       body.innerHTML = '<p>Connected as <b>' + esc(c.login || 'your GitHub account') + '</b> in this browser.</p>' +
         '<p class="small muted">This one token syncs progress for every deck on this site and lets you add decks here. It stays in this browser and is only sent to GitHub.</p>' +
-        '<p class="small muted">To use it on another device or in the home-screen app, paste the same token there once.</p>' +
+        '<p class="small muted">To use it on another device, tap <b>Set up my phone</b>, or paste the same token there once (from your password manager).</p>' +
         expiryField('tok-exp-edit', c.expiresAt ? isoDay(+c.expiresAt) : '') + '<p class="small" id="tok-exp-line" style="margin:6px 0 0"></p><div id="tok-msg"></div>';
-      foot.innerHTML = '<button type="button" class="btn danger" id="tok-remove">Remove from this browser</button><button type="button" class="btn" id="tok-replace">Use a different token</button><button type="button" class="btn primary" data-close>Done</button>';
+      foot.innerHTML = '<button type="button" class="btn danger" id="tok-remove">Remove from this browser</button><button type="button" class="btn" id="tok-replace">Use a different token</button><button type="button" class="btn" id="tok-phone">Set up my phone</button><button type="button" class="btn primary" data-close>Done</button>';
       $('tok-replace').onclick = function () { openToken(true); };
+      $('tok-phone').onclick = openPhone;
       var expLine = function () {
         var cc = syncCfg(), n = daysLeft(cc), el2 = $('tok-exp-line'); if (!el2) return;
         el2.innerHTML = n == null ? '' : n < 0 ? '<b>That date has passed.</b> If sync stopped, tap <b>Use a different token</b> and connect a new one.' :
@@ -883,9 +897,12 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
         '<ol class="small"><li><a href="' + esc(tokenLink()) + '" target="_blank" rel="noopener noreferrer">Open GitHub’s token form</a> (name, a 1-year expiration and both permissions are filled in).</li>' +
         '<li>Under <b>Repository access</b>, choose <b>Only select repositories</b> and pick <b>' + esc(REPO.split('/')[1]) + '</b>.</li>' +
         '<li>Check the permissions: <b>Contents: Read and write</b> and <b>Gists: Read and write</b>.</li>' +
-        '<li><b>Generate token</b>, copy it, and paste it below.</li></ol>' +
+        '<li><b>Generate token</b>. Save it in your password manager, then copy it and paste it below.</li></ol>' +
+        '<div class="warnbox"><b>GitHub shows your token only once.</b> Before you leave GitHub’s page, save it in your password manager (Apple Passwords, Google Password Manager, Bitwarden, 1Password…). Not in notes, email or a chat, and never in an AI chat. You’ll need it for your phone. Lost it? Make a new one; you lose nothing.</div>' +
+        (isStandalone() ? '<p class="small"><b>Coming from Safari?</b> Paste the token you copied there, or copy it from your password manager.</p>' : '') +
         '<label class="f" for="tok-in">Token</label><input type="password" id="tok-in" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…">' +
         expiryField('tok-exp', isoDay(Date.now() + 365 * 864e5)) +
+        '<label class="chkline"><input type="checkbox" id="tok-saved"> <span>I saved my token somewhere safe</span></label>' +
         '<p class="tiny muted">Treat the token like a password. It is saved only in this browser and sent only to api.github.com.</p><div id="tok-msg"></div>';
       foot.innerHTML = (c ? '<button type="button" class="btn" id="tok-back">Back</button>' : '') + '<button type="button" class="btn primary" id="tok-go">Connect</button>';
       if (c) $('tok-back').onclick = function () { openToken(false); };
@@ -896,10 +913,12 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     var f = $('tok-in'); if (f) f.focus();
   }
   function msg(id, kind, html) { var m = $(id); if (m) m.innerHTML = html ? '<div class="msg ' + kind + '">' + html + '</div>' : ''; }
-  function connect() {
-    var tok = ($('tok-in').value || '').trim(), go = $('tok-go'), exp = dayEnd(($('tok-exp') || {}).value);
-    if (tok.length < 20 || /\s/.test(tok)) { msg('tok-msg', 'bad', 'That doesn’t look like a whole GitHub token. Copy it again and paste it here.'); return; }
-    go.disabled = true; msg('tok-msg', 'warn', 'Checking the token…');
+  function connect(linkTok, linkExp) {
+    var fromLink = typeof linkTok === 'string';   /* from a Set up my phone QR code (a click handler passes an event instead) */
+    var tok = fromLink ? linkTok : ($('tok-in').value || '').trim(), go = $('tok-go'), exp = fromLink ? (+linkExp || 0) : dayEnd(($('tok-exp') || {}).value);
+    if (tok.length < 20 || /\s/.test(tok)) { msg('tok-msg', 'bad', fromLink ? 'That code didn’t hold a whole token. Show the QR code again on your computer.' : 'That doesn’t look like a whole GitHub token. Copy it again and paste it here.'); return; }
+    if (!fromLink && $('tok-saved') && !$('tok-saved').checked) { msg('tok-msg', 'bad', 'First save the token in your password manager, then tick <b>I saved my token somewhere safe</b>. GitHub won’t show it to you again.'); return; }
+    if (go) go.disabled = true; msg('tok-msg', 'warn', 'Checking the token…');
     var login = '';
     gh('/user', { token: tok }).then(function (r) {
       if (r.status === 401) throw new Error('GitHub rejected this token. Check that you copied all of it, or make a new one.');
@@ -916,9 +935,171 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       try { localStorage.setItem(SYNC, JSON.stringify(cfg)); } catch (e) { throw new Error('This browser wouldn’t save the token (private browsing?).'); }
       renderSync(); refreshBranch(); buddySync(true); orgPull(true);
       openToken(false);
-      msg('tok-msg', 'ok', 'Connected as <b>' + esc(login) + '</b>. ' + (g.id ? 'Found your sync Gist; ' : 'Your first deck you open will create the sync Gist; ') + 'every deck on this site will sync in this browser.');
+      msg('tok-msg', 'ok', 'Connected as <b>' + esc(login) + '</b>. ' + (g.id ? 'Found your sync Gist; ' : 'Your first deck you open will create the sync Gist; ') + 'every deck on this site will sync in this browser.' +
+        (pendingAdd ? ' <button type="button" class="btn sm primary" id="tok-cont">Continue: add the deck</button>' : ''));
+      var cont = $('tok-cont'); if (cont) cont.onclick = function () { var l = pendingAdd; pendingAdd = ''; $('dlg-token').close(); openAdd({ link: l }); };
+      if (fromLink) phoneConnected(tok);
     }).catch(function (e) { msg('tok-msg', 'bad', e.message); }).then(function () { if ($('tok-go')) $('tok-go').disabled = false; });
   }
+  /* ---------- QR code (byte mode, error correction M, versions 1-20), returns an SVG string ---------- */
+  function qrSvg(text) {
+    var ECC = [0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26, 30, 22, 22, 24, 24, 28, 28, 26, 26, 26], NB = [0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5, 5, 8, 9, 9, 10, 10, 11, 13, 14, 16];
+    var data = Array.prototype.slice.call(new TextEncoder().encode(text));
+    function rawMods(v) { var r = (16 * v + 128) * v + 64; if (v >= 2) { var na = Math.floor(v / 7) + 2; r -= (25 * na - 10) * na - 55; if (v >= 7) r -= 36; } return r; }
+    function dataCw(v) { return Math.floor(rawMods(v) / 8) - ECC[v] * NB[v]; }
+    var ver = 1; while (ver <= 20 && 4 + (ver < 10 ? 8 : 16) + data.length * 8 > dataCw(ver) * 8) ver++;
+    if (ver > 20) throw new Error('Too long for a QR code');
+    var bits = [], push = function (val, n) { for (var i = n - 1; i >= 0; i--) bits.push((val >>> i) & 1); };
+    push(4, 4); push(data.length, ver < 10 ? 8 : 16); data.forEach(function (b) { push(b, 8); });
+    var cap = dataCw(ver) * 8; push(0, Math.min(4, cap - bits.length)); push(0, (8 - bits.length % 8) % 8);
+    for (var pad = 0xEC; bits.length < cap; pad ^= 0xEC ^ 0x11) push(pad, 8);
+    var cw = []; for (var i = 0; i < bits.length; i += 8) { var b = 0; for (var j = 0; j < 8; j++) b = (b << 1) | bits[i + j]; cw.push(b); }
+    function mul(x, y) { var z = 0; for (var i = 7; i >= 0; i--) { z = (z << 1) ^ ((z >>> 7) * 0x11D); z ^= ((y >>> i) & 1) * x; } return z & 255; }
+    var deg = ECC[ver], div = []; for (i = 0; i < deg - 1; i++) div.push(0); div.push(1);
+    for (var root = 1, k = 0; k < deg; k++) { for (j = 0; j < deg; j++) { div[j] = mul(div[j], root); if (j + 1 < deg) div[j] ^= div[j + 1]; } root = mul(root, 2); }
+    function rem(d) { var r = div.map(function () { return 0; }); d.forEach(function (b) { var f = b ^ r.shift(); r.push(0); for (var i = 0; i < r.length; i++) r[i] ^= mul(div[i], f); }); return r; }
+    var nb = NB[ver], raw = Math.floor(rawMods(ver) / 8), nShort = nb - raw % nb, shortLen = Math.floor(raw / nb), blocks = [];
+    for (i = 0, k = 0; i < nb; i++) { var dat = cw.slice(k, k + shortLen - deg + (i < nShort ? 0 : 1)); k += dat.length; var e = rem(dat); if (i < nShort) dat.push(0); blocks.push(dat.concat(e)); }
+    var all = []; for (i = 0; i < blocks[0].length; i++) for (j = 0; j < nb; j++) if (i !== shortLen - deg || j >= nShort) all.push(blocks[j][i]);
+    var size = ver * 4 + 17, M = [], F = [];
+    for (i = 0; i < size; i++) { M.push(new Array(size).fill(false)); F.push(new Array(size).fill(false)); }
+    function set(x, y, d) { M[y][x] = d; F[y][x] = true; }
+    for (i = 0; i < size; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    [[3, 3], [size - 4, 3], [3, size - 4]].forEach(function (p) { for (var dy = -4; dy <= 4; dy++) for (var dx = -4; dx <= 4; dx++) { var x = p[0] + dx, y = p[1] + dy, dist = Math.max(Math.abs(dx), Math.abs(dy)); if (x >= 0 && x < size && y >= 0 && y < size) set(x, y, dist !== 2 && dist !== 4); } });
+    var al = []; if (ver > 1) { var na = Math.floor(ver / 7) + 2, step = Math.ceil((ver * 4 + 4) / (na * 2 - 2)) * 2; al = [6]; for (var pos = size - 7; al.length < na; pos -= step) al.splice(1, 0, pos); }
+    for (i = 0; i < al.length; i++) for (j = 0; j < al.length; j++) { if ((i === 0 && j === 0) || (i === 0 && j === al.length - 1) || (i === al.length - 1 && j === 0)) continue; for (var dy2 = -2; dy2 <= 2; dy2++) for (var dx2 = -2; dx2 <= 2; dx2++) set(al[i] + dx2, al[j] + dy2, Math.max(Math.abs(dx2), Math.abs(dy2)) !== 1); }
+    function fmt(mask) {
+      var d = (0 << 3) | mask, r = d; for (var i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537);
+      var b = ((d << 10) | r) ^ 0x5412, g = function (i) { return ((b >>> i) & 1) !== 0; };
+      for (i = 0; i <= 5; i++) set(8, i, g(i)); set(8, 7, g(6)); set(8, 8, g(7)); set(7, 8, g(8)); for (i = 9; i < 15; i++) set(14 - i, 8, g(i));
+      for (i = 0; i < 8; i++) set(size - 1 - i, 8, g(i)); for (i = 8; i < 15; i++) set(8, size - 15 + i, g(i)); set(8, size - 8, true);
+    }
+    fmt(0);
+    if (ver >= 7) { var r7 = ver; for (i = 0; i < 12; i++) r7 = (r7 << 1) ^ ((r7 >>> 11) * 0x1F25); var vb = (ver << 12) | r7; for (i = 0; i < 18; i++) { var bt = ((vb >>> i) & 1) !== 0, a = size - 11 + i % 3, c = Math.floor(i / 3); set(a, c, bt); set(c, a, bt); } }
+    var bi = 0;
+    for (var right = size - 1; right >= 1; right -= 2) {
+      if (right === 6) right = 5;
+      for (var vert = 0; vert < size; vert++) for (j = 0; j < 2; j++) {
+        var x = right - j, up = ((right + 1) & 2) === 0, y = up ? size - 1 - vert : vert;
+        if (!F[y][x] && bi < all.length * 8) { M[y][x] = ((all[bi >>> 3] >>> (7 - (bi & 7))) & 1) !== 0; bi++; }
+      }
+    }
+    function maskFn(m, x, y) { switch (m) { case 0: return (x + y) % 2 === 0; case 1: return y % 2 === 0; case 2: return x % 3 === 0; case 3: return (x + y) % 3 === 0; case 4: return (Math.floor(x / 3) + Math.floor(y / 2)) % 2 === 0; case 5: return x * y % 2 + x * y % 3 === 0; case 6: return (x * y % 2 + x * y % 3) % 2 === 0; default: return ((x + y) % 2 + x * y % 3) % 2 === 0; } }
+    function applyMask(m) { for (var y = 0; y < size; y++) for (var x = 0; x < size; x++) if (!F[y][x] && maskFn(m, x, y)) M[y][x] = !M[y][x]; }
+    function penalty() {
+      var p = 0, dark = 0, x, y, run;
+      for (y = 0; y < size; y++) { run = 1; for (x = 1; x <= size; x++) { if (x < size && M[y][x] === M[y][x - 1]) run++; else { if (run >= 5) p += run - 2; run = 1; } } }
+      for (x = 0; x < size; x++) { run = 1; for (y = 1; y <= size; y++) { if (y < size && M[y][x] === M[y - 1][x]) run++; else { if (run >= 5) p += run - 2; run = 1; } } }
+      for (y = 0; y < size - 1; y++) for (x = 0; x < size - 1; x++) { var c = M[y][x]; if (c === M[y][x + 1] && c === M[y + 1][x] && c === M[y + 1][x + 1]) p += 3; }
+      for (y = 0; y < size; y++) for (x = 0; x < size; x++) if (M[y][x]) dark++;
+      return p + Math.floor(Math.abs(dark * 20 - size * size * 10) / (size * size)) * 10;
+    }
+    var best = 0, bestP = Infinity;
+    for (var m = 0; m < 8; m++) { applyMask(m); fmt(m); var pp = penalty(); if (pp < bestP) { bestP = pp; best = m; } applyMask(m); }
+    applyMask(best); fmt(best);
+    var q = 4, n = size + q * 2, path = '';
+    for (y = 0; y < size; y++) for (x = 0; x < size; x++) if (M[y][x]) path += 'M' + (x + q) + ' ' + (y + q) + 'h1v1h-1z';
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + n + ' ' + n + '" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="' + n + '" height="' + n + '" fill="#fff"/><path d="' + path + '" fill="#000"/></svg>';
+  }
+
+  /* ---------- v1.6: Set up my phone. The QR code holds this site's address with the token in the #fragment, which browsers
+     never send to any server; the phone reads it, asks before connecting, and wipes it from the address bar. ---------- */
+  var pendingAdd = '';
+  function openPhone() {
+    var c = syncCfg(); if (!c) { openToken(false); return; }
+    var body = $('tok-body'), foot = $('tok-foot');
+    var link = new URL('./', location.href).href + '#connect=' + encodeURIComponent(c.token) + (c.expiresAt ? '&exp=' + (+c.expiresAt) : '');
+    body.innerHTML = '<p>Connect your phone without typing the token: show a QR code here and scan it with your phone’s camera.</p>' +
+      '<div class="warnbox"><b>Make sure nobody else can see your screen.</b> The code contains your token. Anyone who scans or photographs it can use your sync and add files to your site until you delete the token on GitHub.</div>' +
+      '<div id="ph-qr"></div>' +
+      '<ol class="small"><li>Open your phone’s <b>Camera</b> and point it at the code.</li><li>Tap the link that appears. Your site opens.</li><li>Tap <b>Connect</b> on your phone.</li></ol>' +
+      '<p class="small muted"><b>iPhone:</b> the camera opens Safari. Your site then shows a <b>Copy token</b> button, so you can paste it once into the Home Screen app after you add it.</p><div id="tok-msg"></div>';
+    foot.innerHTML = '<button type="button" class="btn" id="ph-back">Back</button><button type="button" class="btn primary" id="ph-show">Show QR code</button>';
+    $('ph-back').onclick = function () { openToken(false); };
+    var timer = 0;
+    var hide = function () { clearTimeout(timer); var q = $('ph-qr'); if (q) q.innerHTML = ''; var b = $('ph-show'); if (b) { b.textContent = 'Show QR code'; b.onclick = show; } };
+    var show = function () {
+      var q = $('ph-qr'); if (!q) return;
+      try { q.innerHTML = '<div class="qrbox">' + qrSvg(link) + '</div><p class="tiny muted" style="text-align:center">Hides by itself in 2 minutes.</p>'; } catch (e) { q.innerHTML = '<div class="msg bad">Couldn’t make the code. Paste the token on your phone instead.</div>'; return; }
+      var b = $('ph-show'); b.textContent = 'Hide code'; b.onclick = hide;
+      timer = setTimeout(hide, 120000);
+    };
+    $('ph-show').onclick = show;
+    $('dlg-token').addEventListener('close', hide, { once: true });
+  }
+  function linkConnect(tok, exp) {   /* opened from a Set up my phone QR code */
+    var body = $('tok-body'), foot = $('tok-foot'), d = $('dlg-token');
+    if (syncCfg() && syncCfg().token === tok) { phoneConnected(tok, true); return; }
+    var cur = syncCfg();
+    body.innerHTML = '<p><b>Connect this device to your UnChalked site?</b></p><p class="small muted">This link came from <b>Set up my phone</b> on your computer. Only continue if you made it yourself just now.</p>' +
+      (cur ? '<p class="small"><b>This device is already connected' + (cur.login ? ' as ' + esc(cur.login) : '') + '.</b> Connecting replaces that token here.</p>' : '') + '<div id="tok-msg"></div>';
+    foot.innerHTML = '<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="tok-go">Connect</button>';
+    $('tok-go').onclick = function () { connect(tok, exp); };
+    if (!d.open) d.showModal();
+  }
+  function phoneConnected(tok, already) {
+    var body = $('tok-body'), d = $('dlg-token'); if (!d.open) { openToken(false); }
+    var box = document.createElement('div');
+    if (isIOS() && !isStandalone()) {
+      box.className = 'warnbox';
+      box.innerHTML = '<b>Using UnChalked from your Home Screen?</b> On iPhone the Home Screen app keeps its own storage, so it needs the token once more.' +
+        '<ol class="small" style="margin:.4em 0"><li>Tap <b>Copy token</b>.</li><li>Tap Share <span aria-hidden="true">⬆︎</span> → <b>Add to Home Screen</b>.</li><li>Open UnChalked from your Home Screen, tap <b>Set up</b> and paste.</li></ol>' +
+        '<button type="button" class="btn sm primary" id="ph-copy">Copy token</button> <span class="tiny" id="ph-copied" role="status"></span>' +
+        '<p class="tiny muted" style="margin:.5em 0 0">Afterwards, copy something else so the token isn’t left on your clipboard.</p>';
+    } else {
+      box.className = 'msg ok';
+      box.innerHTML = (already ? 'This device is already connected. ' : '') + 'Tip: add this page to your Home Screen' + (isIOS() ? '' : ' (Chrome ⋮ → <b>Add to Home screen</b>)') + ' so UnChalked opens like an app.';
+    }
+    body.appendChild(box);
+    var b = $('ph-copy'); if (b) b.onclick = function () { copy(tok).then(function (ok) { $('ph-copied').textContent = ok ? 'Copied.' : 'Couldn’t copy. Use your password manager instead.'; }); };
+  }
+
+  /* ---------- v1.6: decks kept in this browser (local mode on the public UnChalked site, filled by setup.html) ---------- */
+  var LOCAL = 'unchalked:local:v1';
+  function localData() { var x = jget(LOCAL, null); return x && Array.isArray(x.decks) ? x : { v: 1, decks: [] }; }
+  function renderLocal() {
+    var box = $('local'); if (!box) return;
+    if (!IS_UPSTREAM) { box.hidden = true; return; }
+    var list = localData().decks.filter(function (x) { return x && typeof x.id === 'string' && typeof x.json === 'string'; });
+    box.hidden = false; box.innerHTML = '';
+    var h = el('h2', 'rec-h', 'On this device'); h.id = 'local-h'; box.appendChild(h);
+    if (!list.length) {
+      var n = el('p', 'note small');
+      n.innerHTML = '<b>No account? Start here.</b> Make a deck with any AI chat and keep it in this browser or as a file. <a href="setup.html?path=local">Make my first deck</a> · <a href="setup.html">See all the ways to start</a>';
+      box.appendChild(n); return;
+    }
+    var p = el('p', 'tiny muted'); p.style.margin = '0';
+    p.innerHTML = 'Kept only in this browser. Clearing browsing data erases them, so download a copy of each to keep it safe. <a href="setup.html?path=local">Add a deck</a>';
+    box.appendChild(p);
+    var ul = el('ul', 'list');
+    list.slice().sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); }).forEach(function (x) {
+      var li = el('li', 'lrow'), a = el('a', 't');
+      a.href = 'demo.html?local=' + encodeURIComponent(x.id);
+      var cs = el('span', 'tiny muted', x.course ? plain(x.course) : ''); a.appendChild(el('b', '', plain(x.title || x.id))); if (x.course) a.appendChild(cs);
+      li.appendChild(a);
+      var acts = el('span', 'acts');
+      var dl = el('button', 'btn sm', 'Download'); dl.type = 'button'; dl.setAttribute('aria-label', 'Download ' + (x.title || x.id) + ' as a file');
+      dl.onclick = function () { downloadLocal(x, dl); };
+      var rm = el('button', 'btn sm danger x', '✕'); rm.type = 'button'; rm.setAttribute('aria-label', 'Remove ' + (x.title || x.id) + ' from this browser');
+      rm.onclick = function () {
+        if (!confirm('Remove “' + (x.title || x.id) + '” from this browser? Download it first if you want to keep it. Your progress on it stays in this browser.')) return;
+        var d = localData(); d.decks = d.decks.filter(function (y) { return y.id !== x.id; }); jset(LOCAL, d); renderLocal();
+      };
+      acts.appendChild(dl); acts.appendChild(rm); li.appendChild(acts); ul.appendChild(li);
+    });
+    box.appendChild(ul);
+  }
+  function downloadLocal(x, btn) {
+    btn.disabled = true;
+    fetch('demo.html', { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error(); return r.text(); }).then(function (tpl) {
+      var html = buildHtml(tpl, JSON.parse(x.json));
+      var a = document.createElement('a'), url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+      a.href = url; a.download = (String(x.id).replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'unchalked') + '.html';
+      document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 4000);
+      $('status').textContent = 'Downloaded ' + a.download + '. Open it in your browser to study from the file.';
+    }).catch(function () { $('status').textContent = 'Couldn’t make the file. Check your connection and try again.'; }).then(function () { btn.disabled = false; });
+  }
+
   function refreshBranch() {
     var c = syncCfg(); if (!c) return;
     gh('/repos/' + REPO, { token: c.token }).then(function (r) { if (r.status === 200 && r.json && r.json.default_branch) BRANCH = r.json.default_branch; });
@@ -1242,7 +1423,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       if (!d.open) d.showModal(); return;
     }
     A = { src: pre ? 'link' : 'json', text: '', fileText: '', fileName: '', link: pre ? pre.link : '', updTarget: pre ? pre.target : '' };
-    $('add-h').textContent = pre ? 'Update shared deck' : 'Add a deck';
+    $('add-h').textContent = pre && pre.target ? 'Update shared deck' : 'Add a deck';
     renderAdd(); if (!d.open) d.showModal();
     if (pre) check();
   }
@@ -1479,18 +1660,19 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
 
   /* ---------- "New here? Get your own UnChalked" ---------- */
   var TEMPLATE_REPO = 'unchalked/unchalked', TEMPLATE_URL = 'https://github.com/' + TEMPLATE_REPO;
-  var AI_LINE = 'Set me up with UnChalked: ' + TEMPLATE_URL;
+  var AI_LINE = 'Set me up with UnChalked: ' + UPSTREAM + 'start.txt';
   function openNew() {
     $('new-body').innerHTML = '<p>UnChalked is free. Your own site keeps your decks, syncs your progress across devices and installs on your phone. It takes about 10 minutes and a free GitHub account.</p>' +
-      '<p style="margin-top:12px"><b>Easiest: let your AI walk you through it.</b> Paste this into ChatGPT, Claude, Gemini or any AI chat:</p>' +
+      '<p style="margin-top:12px"><b>Easiest: the setup guide.</b> It walks you through with buttons and pictures, and you can start with no account. Tap <b>Open the setup guide</b> below.</p>' +
+      '<p style="margin-top:12px"><b>Or let your AI walk you through it.</b> Paste this into ChatGPT, Claude, Gemini or any AI chat:</p>' +
       '<div class="summary" style="display:flex;gap:8px;align-items:center"><code style="flex:1;min-width:0;overflow-wrap:anywhere">' + esc(AI_LINE) + '</code><button type="button" class="btn sm" id="new-copy">Copy</button></div>' +
       '<p style="margin-top:14px"><b>Or by hand:</b></p><ol class="small">' +
       '<li>Sign in at <a href="https://github.com" target="_blank" rel="noopener">github.com</a>, or create a free account.</li>' +
-      '<li>Tap <b>Use this template</b> below, name your copy (for example <code>unchalked</code>), keep it <b>Public</b>, and tap <b>Create repository</b>.</li>' +
+      '<li>Open <a href="' + TEMPLATE_URL + '/generate" target="_blank" rel="noopener">Use this template</a>, name your copy (for example <code>unchalked</code>), keep it <b>Public</b>, and tap <b>Create repository</b>.</li>' +
       '<li>In your new repository open <b>Settings → Pages</b>: Source <b>Deploy from a branch</b>, branch <b>main</b>, <b>/ (root)</b>, then <b>Save</b>.</li>' +
       '<li>About a minute later, open <code>https://YOUR-NAME.github.io/REPOSITORY-NAME/</code> and follow its <b>Get started</b> checklist.</li></ol>' +
       '<p class="tiny muted">Just want one offline file, no account? See <a href="' + TEMPLATE_URL + '#offline-version-no-github-account" target="_blank" rel="noopener">the offline version</a>.</p><div id="new-msg"></div>';
-    $('new-tpl').href = TEMPLATE_URL + '/generate';
+    $('new-tpl').href = UPSTREAM + 'setup.html';
     $('new-copy').onclick = function () { copy(AI_LINE).then(function (ok) { msg('new-msg', ok ? 'ok' : 'bad', ok ? 'Copied. Paste it into your AI chat.' : 'Couldn’t copy. Select the line above instead.'); }); };
     var d = $('dlg-new'); if (!d.open) d.showModal();
   }
@@ -1654,7 +1836,22 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   var cached = load();
   if (cached) render(cached, plural(cached.files.length, 'file') + ' · checked ' + ago(cached.at));
   if (IS_UPSTREAM) { $('add-deck').hidden = true; $('syncbar').hidden = true; }   /* the template's demo site: visitors can't add decks or sync there */
-  renderSync(); refreshBranch(); renderChecklist(); renderNewHere(); renderUpdate();
+  renderSync(); refreshBranch(); renderChecklist(); renderNewHere(); renderUpdate(); renderLocal();
+  window.addEventListener('storage', function (e) { if (e.key === LOCAL) renderLocal(); });
+  (function () {   /* v1.6: #connect=… from Set up my phone, ?add=… from the setup guide's friend path */
+    var hs = location.hash, q = new URLSearchParams(location.search), clean = false;
+    if (/^#connect=/.test(hs)) {
+      var hp = new URLSearchParams(hs.slice(1)), tok = hp.get('connect') || '', exp = hp.get('exp') || '';
+      clean = true;
+      if (!IS_UPSTREAM && tok) setTimeout(function () { linkConnect(tok, exp); }, 0);
+    }
+    var add = q.get('add');
+    if (add) {
+      q.delete('add'); clean = true;
+      if (!IS_UPSTREAM && (/^https:\/\//i.test(add) || LOCAL_OK.test(add))) { pendingAdd = syncCfg() ? '' : add; setTimeout(function () { openAdd({ link: add }); }, 0); }
+    }
+    if (clean) { try { var qs = q.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '')); } catch (e) {} }
+  })();
   $('ver-line').textContent = 'Launcher ' + LAUNCHER_VERSION;
   $('refresh').addEventListener('click', function () { refresh(true).then(function () { checkUpdates(true); checkTemplate(true); buddySync(true); orgPull(true); }); });
   window.addEventListener('pageshow', function (e) { if (e.persisted) { var c = load(); if (c) render(c); renderSync(); } });   /* back from a deck: refresh "Studied" times and sync status */

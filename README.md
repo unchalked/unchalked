@@ -8,11 +8,13 @@ Turn your class materials into flashcards, quizzes and short readings, with an A
 
 ## Fastest start: let your AI walk you through it
 
-Paste this into any AI chat (ChatGPT, Claude, Gemini…):
+**Easiest:** open the setup page: https://unchalked.github.io/unchalked/setup — it walks you through with buttons. You can start with no account.
 
-> Set me up with UnChalked: https://github.com/unchalked/unchalked
+Or paste this into any AI chat (ChatGPT, Claude, Gemini…):
 
-If your AI can't open links, paste this whole page into the chat instead.
+> Set me up with UnChalked: https://unchalked.github.io/unchalked/start.txt
+
+It works better than the GitHub link because many AI chats can't read GitHub pages. If your AI can't open links, paste this whole page into the chat instead.
 
 Plan on about 10 minutes and a free GitHub account. Without a GitHub account you can still use the [offline version](#offline-version-no-github-account).
 
@@ -24,7 +26,7 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 2. **Make your copy.** On this page, click the green **Use this template** button, then **Create a new repository**. Pick a name such as `unchalked`, keep it **Public**, and click **Create repository**.
 3. **Turn on your website.** In your new repository, open **Settings → Pages**. Under *Build and deployment*, set **Source** to **Deploy from a branch**, choose **main** and **/ (root)**, then click **Save**. About a minute later your site is live at `https://YOUR-USERNAME.github.io/REPOSITORY-NAME/`.
 4. **Open your site** and follow its **Get started** checklist:
-   - **Connect your GitHub token.** Tap **Set up**. GitHub's token form opens with everything filled in. Under **Repository access**, choose **Only select repositories** and pick your repository. Then **Generate token**, copy it, and paste it into UnChalked. This one token turns on sync across devices and lets you add decks from your site.
+   - **Connect your GitHub token.** Tap **Set up**. GitHub's token form opens with everything filled in. Under **Repository access**, choose **Only select repositories** and pick your repository. Then **Generate token**, copy it, and paste it into UnChalked. GitHub shows the token only once, so save it in a password manager before leaving the page. This one token turns on sync across devices and lets you add decks from your site.
    - **Make your first deck.** Tap **Copy AI deck prompt** and paste it into any AI chat together with your class materials (study guide, slides, notes, textbook chapter). The AI asks a few quick setup questions, then gives you the deck as a block of JSON. Tap **Add a deck**, paste it in, and tap **Publish**. It appears about a minute later.
    - **On your phone:** in Safari tap **Share → Add to Home Screen** (Android: Chrome menu **⋮ → Add to Home screen**). Open UnChalked from the home screen and paste your token there once too, because the home-screen app keeps its own storage.
 5. **Optional:** remove the demo deck with **⋯ → Remove from site** on its card.
@@ -36,6 +38,8 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 - **Updates:** when a new version of UnChalked comes out, your site shows **UnChalked update available**. One tap updates the app in all your decks. Your decks and your progress don't change.
 - **Study buddies:** tap **Buddies**, turn on sharing and send your code to a friend. When you've both added each other's code, your decks show each other's **% mastered** and **day streak 🔥**.
 - **Folders:** tap the **✎ pencil** to organize. Drop one deck on another to make a folder, drop a folder on a folder's name to nest it (up to 3 levels), drag ⠿ to reorder, or tap **Group by class**. You can remove decks there too. Sort by **Recent** (last opened, then newest added) or **My order**. Your 3 most recently opened decks also sit at the top. With sync on, your folders follow you to your other devices.
+- **Edit a deck:** open it, change it in **Edit**, then tap **Save to my site**. Your changes show on all your devices, and friends who added the deck see **Update available**. **Save as HTML** (under **▾**) downloads a file instead.
+- **Set up your phone:** tap **Token → Set up my phone** on your computer and scan the QR code with your phone's camera. Only do this when nobody else can see your screen. On iPhone, the Home Screen app keeps its own storage, so paste the token there once (your site shows a **Copy token** button).
 - **Rename or remove decks** with the **⋯** button on each card.
 - **Send feedback** with the link at the bottom of your site, or in any deck's **Settings**.
 
@@ -51,6 +55,8 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 
 ## Offline version (no GitHub account)
 
+The easiest way is the [setup page](https://unchalked.github.io/unchalked/setup?path=local): paste your deck, then keep it in that browser or download it as a file. It explains the pros and cons of each. To do it by hand:
+
 1. Download the app: open [the demo](https://unchalked.github.io/unchalked/demo.html) and save the page (**File → Save Page As…**, or on a phone **Share → Save to Files**). You can also download `demo.html` from this repository with the **Download raw file** button.
 2. Open the saved file in your browser.
 3. Get deck JSON from any AI chat with [DECK_PROMPT.md](DECK_PROMPT.md) and your class materials.
@@ -62,13 +68,15 @@ Progress then stays in that one browser.
 
 ## For AI assistants helping someone set this up
 
-You are guiding a student through setting up UnChalked. They do every click themselves, and you explain one step at a time, waiting for them to confirm each one. **Never ask for, accept or handle their GitHub token or password.** If they paste a token into the chat, tell them to delete it on GitHub and make a new one.
+If they can click links, send them to the setup page, https://unchalked.github.io/unchalked/setup, which walks them through with buttons. The full AI guide is at https://unchalked.github.io/unchalked/start.txt.
+
+Otherwise, you are guiding a student through setting up UnChalked. They do every click themselves, and you explain one step at a time, waiting for them to confirm each one. **Never ask for, accept or handle their GitHub token or password.** If they paste a token into the chat, tell them to delete it on GitHub and make a new one.
 
 1. Ask whether they have a GitHub account. If not: github.com/signup (free).
 2. Have them open https://github.com/unchalked/unchalked, click **Use this template → Create a new repository**, name it (e.g. `unchalked`), keep it **Public**, and click **Create repository**.
 3. Have them open **Settings → Pages** in their new repository and set **Source: Deploy from a branch**, **Branch: main**, **/ (root)**, then **Save**. Their site will be at `https://THEIR-USERNAME.github.io/REPOSITORY-NAME/` after about a minute (refresh until it loads).
-4. On their site, the **Get started** checklist leads the way. For **Set up**: the token form is pre-filled, and they only need to choose **Only select repositories →** their repository, then **Generate token**. They copy it and paste it into UnChalked, not into the chat.
-5. **First deck:** read the deck prompt at https://raw.githubusercontent.com/unchalked/unchalked/main/DECK_PROMPT.md and follow it exactly. Ask its setup questions, ask the student for their class materials, then reply with the deck JSON block and the notes it specifies. Tell them to tap **Add a deck** on their site, paste the JSON, and tap **Publish**. If you can't open that link, ask them to tap **Copy AI deck prompt** on their site and paste it to you.
+4. On their site, the **Get started** checklist leads the way. For **Set up**: the token form is pre-filled, and they only need to choose **Only select repositories →** their repository, then **Generate token**. GitHub shows the token only once, so tell them to save it right away in a password manager (not notes, email or chat). They paste it into UnChalked, not into the chat.
+5. **First deck:** read the deck prompt at https://unchalked.github.io/unchalked/DECK_PROMPT.md and follow it exactly. Ask its setup questions, ask the student for their class materials, then reply with the deck JSON block and the notes it specifies. Tell them to tap **Add a deck** on their site, paste the JSON, and tap **Publish**. If you can't open that link, ask them to tap **Copy AI deck prompt** on their site and paste it to you.
 6. **Phone:** Safari **Share → Add to Home Screen** (Android: Chrome **⋮ → Add to Home screen**), then paste the token once inside the home-screen app.
 7. If they only want a one-time offline file with no GitHub account, use the *Offline version* steps above instead.
 
@@ -76,4 +84,4 @@ You are guiding a student through setting up UnChalked. They do every click them
 
 Questions or ideas: use **Send feedback** in UnChalked.
 
-Current version: launcher 1.5 · app 5.2
+Current version: launcher 1.6 · app 5.3

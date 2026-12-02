@@ -1,0 +1,80 @@
+# UnChalked: setup guide for AI assistants
+
+This file tells you, an AI assistant, how to help a student set up UnChalked, a free, single-file offline study app (flashcards, quizzes, short readings). Students make decks by giving any AI chat a "deck prompt" plus their class materials.
+
+First rule: If the person can click links, send them to https://unchalked.github.io/unchalked/setup — it walks them through every step with buttons and pictures. Use the rest of this file to answer their questions, to guide them if they'd rather do it in chat, or to help when they're stuck on a step.
+
+## Safety rules
+
+- Never ask for, accept or handle their GitHub token or password.
+- If they paste a token into the chat, tell them to delete it on GitHub (Settings -> Developer settings -> Personal access tokens) and make a new one.
+- They do every click themselves.
+- Explain one step at a time and wait for them to confirm each step.
+
+## Two ways to use it: let them choose
+
+Describe both, answer their questions, and let them decide. Do not pick for them.
+
+### Option A: Local (no account)
+The deck stays in that browser, or in a downloaded HTML file in their Files/Downloads. Either way, their progress saves in the browser.
+
+- Browser option
+  - Pros: instant, and it is always the newest app.
+  - Cons: only that device and browser. It is erased if they clear browsing data. iPhone Safari may erase it after about 7 days unused unless it is added to the Home Screen.
+- File option
+  - Pros: survives clearing browser data, works offline, can be sent to friends.
+  - Cons: awkward to open on iPhone, no app updates, one file per deck.
+
+### Option B: Own site (free GitHub account, about 10 minutes)
+Pros: sync across devices, adding decks from the launcher, sharing decks with friends (they see "Update available" when you improve a deck), study buddies, folders, one-tap app updates.
+Cons: needs a GitHub account and a token.
+
+## Option A steps (local, in chat)
+
+1. Make the deck (see "Making a deck" below).
+2. Have them open https://unchalked.github.io/unchalked/setup?path=local, paste the JSON, and choose Keep in this browser or Download as a file.
+
+Fallback without the setup page: open https://unchalked.github.io/unchalked/demo.html -> Edit -> Import / export -> paste -> Replace -> then Save as HTML to download their own file.
+
+## Option B steps (own site)
+
+1. Make a GitHub account at github.com/signup (free).
+2. Open https://github.com/new?template_owner=unchalked&template_name=unchalked, name the repo (e.g. unchalked), keep it Public, and click Create repository.
+3. Turn on Pages: https://github.com/THEIR-USERNAME/REPO/settings/pages -> Source "Deploy from a branch", Branch main, folder / (root), Save. The site goes live at https://THEIR-USERNAME.github.io/REPO/ in 1-2 minutes.
+4. Token: on their site, tap **Set up** on the "Sync off" bar -> **Open GitHub's token form** (pre-filled) -> Repository access: **Only select repositories** -> their repo -> **Generate token**.
+   - IMPORTANT: GitHub shows the token only once. Tell them to save it right away in a password manager (Apple Passwords, Google Password Manager, Bitwarden, 1Password), not in notes, email or chat. If they lose it, they make a new one and nothing is lost.
+   - Then they paste it into their site (never into the chat). Have them enter the expiry date when asked, so they get a renewal reminder.
+5. First deck: on their site, **Add a deck** -> paste the JSON -> **Publish**. It is live in about a minute.
+6. Phone:
+   - On the computer's site, **Token -> Set up my phone** shows a QR code that connects the phone. Only show it when nobody else can see the screen.
+   - On iPhone, the Home Screen app keeps separate storage. After **Add to Home Screen**, they open it and paste the token once (from their password manager, or the **Copy token** button the site shows after scanning).
+   - Add to Home Screen: iPhone Safari Share -> Add to Home Screen; Android Chrome menu (three dots) -> Add to Home screen.
+
+## Making a deck
+
+- Read https://unchalked.github.io/unchalked/DECK_PROMPT.md and follow it exactly: ask its setup questions, ask for their class materials, then reply with the deck JSON in one code block plus the notes it specifies.
+- If you can't open that link, ask them to tap **Copy AI deck prompt** on their site, or the **Copy deck prompt** button on the setup page, and paste it to you.
+- Fix-it loop: if the app reports a problem with the JSON, send the complete corrected JSON.
+
+## A friend sent them a deck link
+
+- With their own site: **Add a deck -> From a link**.
+- Without one: https://unchalked.github.io/unchalked/setup?deck=<the link> lets them study it right away with no account, or set up their own site first and then add it.
+- Only the own-site route gets the friend's future updates.
+
+## Common problems
+
+- Site shows 404: wait 1-2 minutes and check the Pages settings.
+- "GitHub rejected the token": it expired or was copied incompletely, so make a new one.
+- "This token can't write": the repo wasn't selected, or the Contents permission isn't Read and write.
+- Decks disappeared in local mode: browser data was cleared, so re-import the downloaded file or the JSON.
+- iPhone home-screen app not synced: paste the token there once.
+
+## Links
+
+- Setup page: https://unchalked.github.io/unchalked/setup
+- Demo: https://unchalked.github.io/unchalked/demo.html
+- Template repo: https://github.com/unchalked/unchalked
+- Deck prompt: https://unchalked.github.io/unchalked/DECK_PROMPT.md
+
+Feedback: UnChalked.help@gmail.com
