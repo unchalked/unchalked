@@ -30,7 +30,7 @@
 }
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word;padding-bottom:var(--vv-gap,0px)}
 .wrap{max-width:720px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) calc(32px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
 .top{display:flex;align-items:center;gap:12px;margin-bottom:12px}
 .logo{flex:none;width:40px;height:40px;border-radius:10px;object-fit:cover;background:#111}
@@ -264,7 +264,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     return DEFAULT_REPO;
   }
   var REPO = repoName(), BRANCH = 'main';
-  var LAUNCHER_VERSION = '1.7';
+  var LAUNCHER_VERSION = '1.8';
   var UPSTREAM = (function () { var q = new URLSearchParams(location.search).get('upstream'); return q && LOCAL_OK.test(q) ? q : 'https://unchalked.github.io/unchalked/'; })();   /* the UnChalked template this site follows for updates */
   var IS_UPSTREAM = REPO.toLowerCase() === 'unchalked/unchalked' || new URL('./', location.href).href === UPSTREAM;
   $('repo-link').href = 'https://github.com/' + REPO;
@@ -1858,6 +1858,16 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   var cached = load();
   if (cached) render(cached, plural(cached.files.length, 'file') + ' · checked ' + ago(cached.at));
   if (IS_UPSTREAM) { $('add-deck').hidden = true; $('syncbar').hidden = true; }   /* the template's demo site: visitors can't add decks or sync there */
+  (function () {   /* v1.8: some iPhone Home Screen apps lay the page out taller than the screen; pad the bottom so the end of the list can scroll into view */
+    var vv = window.visualViewport; if (!vv) return;
+    var probe = document.createElement('div'); probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;pointer-events:none;visibility:hidden'; document.body.appendChild(probe);
+    var apply = function () {
+      var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox' && ae.type !== 'radio') return;
+      var gap = Math.round(probe.getBoundingClientRect().bottom - (vv.height + vv.offsetTop)); if (vv.scale > 1.05 || !(gap > 2 && gap < 400)) gap = 0;
+      document.documentElement.style.setProperty('--vv-gap', gap + 'px');
+    };
+    apply(); vv.addEventListener('resize', apply); window.addEventListener('pageshow', apply); setTimeout(apply, 500);
+  })();
   renderSync(); refreshBranch(); renderChecklist(); renderNewHere(); renderUpdate(); renderLocal();
   window.addEventListener('storage', function (e) { if (e.key === LOCAL) renderLocal(); });
   (function () {   /* v1.6: #connect=… from Set up my phone, ?add=… from the setup guide's friend path */

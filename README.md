@@ -85,4 +85,4 @@ Otherwise, you are guiding a student through setting up UnChalked. They do every
 
 Questions or ideas: use **Send feedback** in UnChalked.
 
-Current version: launcher 1.7 · app 5.3
+Current version: launcher 1.8 · app 5.4

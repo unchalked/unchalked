@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>UnChalked</title>
 <!-- ====================== DECK DATA (START) ======================
@@ -182,7 +182,7 @@
 }
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word}
+body{margin:0;padding:0 env(safe-area-inset-right) var(--vv-gap,0px) env(safe-area-inset-left);background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;overflow-wrap:break-word}
 h1,h2,h3{line-height:1.25;margin:0 0 .4em}
 h1{font-size:1.6rem;font-weight:650}
 h2{font-size:1.2rem;font-weight:650}
@@ -515,7 +515,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
 @media (max-width:640px){
   h1{font-size:1.35rem}
   /* bottom tab bar: the same #nav element, fixed to the bottom of the screen */
-  .nav{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:0;height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--border);z-index:30}
+  .nav{position:fixed;left:0;right:0;bottom:var(--vv-gap,0px);display:grid;grid-template-columns:repeat(4,1fr);gap:0;height:calc(58px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--surface);border-top:1px solid var(--border);z-index:30}
   .nav button{position:relative;flex-direction:column;justify-content:center;gap:2px;min-height:48px;padding:6px 2px;border-radius:0;font-size:.72rem;font-weight:600}
   .nav button:hover{background:none}
   .nav button[aria-current="page"]{color:var(--accent);background:none}
@@ -527,8 +527,8 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
   body:not(.in-session) main.wrap{padding-bottom:20px}   /* main.wrap: .wrap's padding would beat a plain main{} rule; the sync footer below keeps the last row clear of the fixed tab bar */
   body:not(.in-session) .sync-foot{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
   body.in-session .sync-foot{padding-bottom:calc(10px + env(safe-area-inset-bottom))}
-  .toasts{bottom:76px}
-  .scope-foot{bottom:calc(58px + env(safe-area-inset-bottom))}
+  .toasts{bottom:calc(76px + var(--vv-gap,0px))}
+  .scope-foot{bottom:calc(58px + env(safe-area-inset-bottom) + var(--vv-gap,0px))}
   .card{padding:14px}
   .fc-face{min-height:200px;padding:22px 16px}
   .fc-text{font-size:1.15rem}
@@ -551,7 +551,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
    (esc) before the small inline subset is applied (fmt).
    ===================================================================== */
 var LS = 'studytool:';
-var VERSION = '5.3';
+var VERSION = '5.4';
 
 /* ---------- utilities ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -1247,7 +1247,7 @@ function buildHtml(deck) {
   var js = document.getElementById('app-code').textContent;
   var C1 = '<' + '!--', C2 = '--' + '>', SC = '<' + '/script>';
   return '<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">\n<meta name="color-scheme" content="light dark">\n' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">\n<meta name="color-scheme" content="light dark">\n' +
     '<title>' + esc(plain(deck.meta.title)) + '</title>\n' +
     C1 + ' ====================== DECK DATA (START) ======================\n' +
     '  This is the ONLY part of the file that changes between classes.\n' +
@@ -3596,6 +3596,25 @@ var INPUT = {
   'import-text': function (el) { S.importText = el.value; }
 };
 
+/* v5.4: some iPhone Home Screen apps lay the page out taller than the screen, which hides the bottom tab bar and keeps the
+   last part of the page (like the Start button) from scrolling into view. Measure how far the bottom of the layout sits
+   below what is actually visible, then lift the bar and pad the page by that much. 0 everywhere else. */
+function watchViewportGap() {
+  var vv = window.visualViewport; if (!vv) return;
+  var probe = document.createElement('div'); probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:1px;pointer-events:none;visibility:hidden';
+  document.body.appendChild(probe);
+  var t = 0, apply = function () {
+    var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) && ae.type !== 'checkbox' && ae.type !== 'radio') return;   /* the on-screen keyboard is not this problem */
+    var gap = Math.round(probe.getBoundingClientRect().bottom - (vv.height + vv.offsetTop));
+    if (vv.scale > 1.05) gap = 0;   /* pinch-zoomed: the visible area is smaller on purpose */
+    gap = gap > 2 && gap < 400 ? gap : 0;
+    document.documentElement.style.setProperty('--vv-gap', gap + 'px');
+  };
+  var soon = function () { clearTimeout(t); t = setTimeout(apply, 60); };
+  apply(); vv.addEventListener('resize', soon); window.addEventListener('resize', soon); window.addEventListener('orientationchange', soon); window.addEventListener('pageshow', soon);
+  setTimeout(apply, 500);
+}
 function bindEvents() {
   document.addEventListener('click', function (e) {
     var el = e.target.closest('[data-action]'); if (!el) return;
@@ -3666,7 +3685,7 @@ function onKey(e) {
    Boot
    ===================================================================== */
 function boot() {
-  loadPrefs(); loadSync(); applyTheme(); buildShell(); bindEvents();
+  loadPrefs(); loadSync(); applyTheme(); buildShell(); bindEvents(); watchViewportGap();
   try { loadInitialDeck(); }
   catch (err) { S.embeddedError = { errors: [{ level: 'error', path: '(app)', msg: 'Unexpected problem while loading the deck: ' + (err && err.message) }], warnings: [] }; S.deck = null; S.view = 'report'; }
   render();
