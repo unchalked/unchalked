@@ -152,6 +152,18 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
 .dragging{z-index:50;pointer-events:none;box-shadow:0 10px 28px rgba(0,0,0,.25);opacity:.95}
 .ph{list-style:none;border:2px dashed var(--accent);border-radius:12px;background:var(--accent-soft)}
 .btn.x{padding:5px 9px}
+.btn.ico{padding:6px 9px}
+.fold .fold{margin-left:6px;padding-left:10px;border-left:2px solid var(--border)}
+.ed-decks .ed-sec{background:var(--bg)}
+.ed-deck.merge,.ed-sec.merge>.ed-head{outline:2px dashed var(--accent);outline-offset:1px;background:var(--accent-soft);border-radius:10px}
+.recent{margin:0 0 14px}
+.rec-h{font-size:.75rem;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.rec-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.rec{display:flex;flex-direction:column;gap:2px;min-width:0;text-decoration:none;color:var(--text);background:var(--surface);border:1px solid var(--border);border-radius:12px;box-shadow:var(--shadow);padding:9px 10px}
+.rec:active{background:var(--surface-2)}
+.rec .rc{font-size:.66rem;font-weight:650;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rec b{font-size:.86rem;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rec .ra{font-size:.7rem;color:var(--muted);margin-top:auto}
 .syncbar .ic{flex:none;font-size:1rem;line-height:1}
 </style>
 </head>
@@ -170,18 +182,19 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   <section class="checklist" id="checklist" hidden aria-labelledby="cl-h"></section>
   <div class="syncbar" id="syncbar"><span class="dot" aria-hidden="true"></span><span class="txt" id="sync-txt"></span><button type="button" class="btn sm" id="sync-btn">Set up</button></div>
   <div class="syncbar" id="buddybar" hidden><span class="ic" aria-hidden="true">👥</span><span class="txt" id="buddy-txt"></span><button type="button" class="btn sm" id="buddy-btn">Buddies</button></div>
+  <section class="recent" id="recent" hidden aria-labelledby="rec-h"><h2 class="rec-h" id="rec-h">Recently opened</h2><div class="rec-grid" id="rec-grid"></div></section>
   <div class="orgbar" id="orgbar" hidden>
     <div class="seg" role="group" aria-label="Sort decks"><button type="button" id="sort-recent" aria-pressed="true">Recent</button><button type="button" id="sort-custom" aria-pressed="false">My order</button></div>
     <span class="grow"></span>
-    <button type="button" class="btn sm" id="org-btn">Organize</button>
+    <button type="button" class="btn sm ico" id="org-btn" aria-label="Organize decks" title="Organize decks"><svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
   </div>
   <div class="orgbar" id="orgedit" hidden>
     <button type="button" class="btn sm" id="org-new">+ New folder</button>
     <button type="button" class="btn sm" id="org-class">Group by class</button>
     <span class="grow"></span>
     <button type="button" class="btn sm primary" id="org-done">Done</button>
-    <p class="tiny muted" style="flex-basis:100%;margin:0">Drag ⠿ to move decks and folders, or tap ⠿ and use the arrow keys. Choose a folder under a deck to move it there.</p>
   </div>
+  <p class="tiny muted" id="orghint" hidden style="margin:0 0 10px">Drag ⠿ to move things. Drop a deck on another deck to make a folder; drop a folder on a folder’s name to put it inside (up to 3 levels). Or tap ⠿ and use the arrow keys, or pick a folder under a deck.</p>
   <ul class="list" id="list"></ul>
   <p class="note small muted" id="empty" hidden></p>
   <button type="button" class="add" id="add-deck"><span class="plus" aria-hidden="true">+</span><span>Add a deck<small>Paste the deck JSON an AI made, or choose a saved .html file. It goes live here in about a minute.</small></span></button>
@@ -234,7 +247,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     return DEFAULT_REPO;
   }
   var REPO = repoName(), BRANCH = 'main';
-  var LAUNCHER_VERSION = '1.4';
+  var LAUNCHER_VERSION = '1.5';
   var UPSTREAM = (function () { var q = new URLSearchParams(location.search).get('upstream'); return q && LOCAL_OK.test(q) ? q : 'https://unchalked.github.io/unchalked/'; })();   /* the UnChalked template this site follows for updates */
   var IS_UPSTREAM = REPO.toLowerCase() === 'unchalked/unchalked' || new URL('./', location.href).href === UPSTREAM;
   $('repo-link').href = 'https://github.com/' + REPO;
@@ -395,21 +408,34 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       }
       return li;
     }
+    function foldItem(G) {
+      var li = el('li', 'fold'), h = el('button', 'fold-h'), ul = el('ul', 'list'), f = G.f;
+      h.type = 'button'; h.setAttribute('aria-expanded', String(!f.closed));
+      h.appendChild(el('span', 'chev', '▾')); h.appendChild(el('span', '', '📁 ' + f.name)); h.appendChild(el('span', 'cnt', plural(G.count, 'deck')));
+      h.onclick = function () { var x = org(); x.folders.forEach(function (y) { if (y.id === f.id) y.closed = !y.closed; }); setOrg(x); render(load()); };
+      ul.hidden = !!f.closed;
+      G.kids.forEach(function (k) { ul.appendChild(foldItem(k)); });
+      G.rows.forEach(function (r) { ul.appendChild(deckItem(r)); });
+      if (!G.count && !G.kids.length) ul.appendChild(el('li', 'fold-empty', 'Empty. Tap ✎ to move decks here.'));
+      li.appendChild(h); li.appendChild(ul); return li;
+    }
     if (editing) renderEdit(list, g); else {
       list.classList.remove('editing');
       g.unf.forEach(function (r) { list.appendChild(deckItem(r)); });
-      g.gs.forEach(function (G) {
-        var li = el('li', 'fold'), h = el('button', 'fold-h'), ul = el('ul', 'list'), f = G.f;
-        h.type = 'button'; h.setAttribute('aria-expanded', String(!f.closed));
-        h.appendChild(el('span', 'chev', '▾')); h.appendChild(el('span', '', '📁 ' + f.name)); h.appendChild(el('span', 'cnt', plural(G.rows.length, 'deck')));
-        h.onclick = function () { var x = org(); x.folders.forEach(function (y) { if (y.id === f.id) y.closed = !y.closed; }); setOrg(x); render(load()); };
-        ul.hidden = !!f.closed;
-        G.rows.forEach(function (r) { ul.appendChild(deckItem(r)); });
-        if (!G.rows.length) ul.appendChild(el('li', 'fold-empty', 'Empty. Tap Organize to move decks here.'));
-        li.appendChild(h); li.appendChild(ul); list.appendChild(li);
-      });
+      g.tree.forEach(function (G) { list.appendChild(foldItem(G)); });
     }
-    $('orgbar').hidden = editing || (rows.length < 2 && !o.folders.length); $('orgedit').hidden = !editing;
+    var rec = editing ? [] : rows.filter(function (r) { return recentKey(r, sn) > 0; }).sort(function (a, b) { return recentKey(b, sn) - recentKey(a, sn); }).slice(0, 3);
+    var grid = $('rec-grid'); grid.textContent = '';
+    $('recent').hidden = !rec.length || (rows.length <= 3 && !o.folders.length);   /* with 3 decks or fewer and no folders it would just repeat the list */
+    rec.forEach(function (r) {
+      var a = el('a', 'rec'); a.href = encodeURI(r.f.name);
+      a.setAttribute('aria-label', r.info.title + (r.info.course ? ', ' + r.info.course : '') + ', opened ' + ago(recentKey(r, sn)));
+      a.addEventListener('click', function () { markOpened(r.f.name); }); a.addEventListener('auxclick', function () { markOpened(r.f.name); });
+      if (r.info.course) a.appendChild(el('span', 'rc', r.info.course));
+      a.appendChild(el('b', '', r.info.title)); a.appendChild(el('span', 'ra', ago(recentKey(r, sn))));
+      grid.appendChild(a);
+    });
+    $('orgbar').hidden = editing || (rows.length < 2 && !o.folders.length); $('orgedit').hidden = !editing; $('orghint').hidden = !editing;
     $('sort-recent').setAttribute('aria-pressed', String(o.sort !== 'custom')); $('sort-custom').setAttribute('aria-pressed', String(o.sort === 'custom'));
     $('org-class').hidden = !rows.some(function (r) { return r.info.course; });
     renderChecklist(); renderNewHere(); if (!updBusy) renderUpdate();
@@ -418,15 +444,23 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     if (!rows.length) empty.textContent = c ? 'No study files in the repo yet. Tap Add a deck below.' : 'Couldn’t load the list yet. Check your connection and tap Refresh.';
   }
 
-  /* ---------- folders and order (launcher 1.4): kept per site, synced through your private sync Gist ---------- */
-  var ORG = 'launcher:org:v1:' + REPO, SEEN = 'launcher:seen:v1:' + REPO, FOLDERS_FILE = 'unchalked-folders.json', editing = false, refocus = null, dragOn = false, renderLater = false;
+  /* ---------- folders and order (launcher 1.5): kept per site, synced through your private sync Gist ---------- */
+  var ORG = 'launcher:org:v1:' + REPO, SEEN = 'launcher:seen:v1:' + REPO, FOLDERS_FILE = 'unchalked-folders.json', MAXD = 3, editing = false, refocus = null, dragOn = false, renderLater = false;
+  var PENCIL = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>', TRASH = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>';
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
   function cleanOrg(o) {
     o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
     var ids = {}, out = { sort: o.sort === 'custom' ? 'custom' : 'recent', folders: [], in: {}, order: [], at: +o.at || 0, syncedAt: +o.syncedAt || 0 };
     (Array.isArray(o.folders) ? o.folders : []).forEach(function (f) {
       if (!f || typeof f.id !== 'string' || !/^f[\w-]{1,30}$/.test(f.id) || own(ids, f.id) || out.folders.length >= 100) return;
-      ids[f.id] = 1; out.folders.push({ id: f.id, name: String(f.name || '').trim().slice(0, 40) || 'Folder', closed: !!f.closed });
+      ids[f.id] = 1; out.folders.push({ id: f.id, name: String(f.name || '').trim().slice(0, 40) || 'Folder', closed: !!f.closed, parent: typeof f.parent === 'string' ? f.parent : '' });
+    });
+    var by = {}; out.folders.forEach(function (f) { by[f.id] = f; });
+    out.folders.forEach(function (f) { if (f.parent === f.id || !own(by, f.parent)) f.parent = ''; });
+    out.folders.forEach(function (f) {   /* no loops, at most MAXD levels: anything else goes back to the top level */
+      var d = 1, p = f.parent, g = 0;
+      while (p && g++ < 120) { if (p === f.id) { d = 99; break; } d++; p = by[p].parent; }
+      if (d > MAXD) f.parent = '';
     });
     if (o.in && typeof o.in === 'object') Object.keys(o.in).slice(0, 2000).forEach(function (k) { if (typeof o.in[k] === 'string' && own(ids, o.in[k])) out.in[k] = o.in[k]; });
     var seen = {}; (Array.isArray(o.order) ? o.order : []).slice(0, 2000).forEach(function (n) { if (typeof n === 'string' && !own(seen, n)) { seen[n] = 1; out.order.push(n); } });
@@ -449,101 +483,132 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   }
   function recentKey(r, sn) { return Math.max(+sn.opened[r.f.name] || 0, r.p.last || 0); }
   function tie(a, b) { return String(a.info.course || '').localeCompare(b.info.course || '') || String(a.info.title).localeCompare(b.info.title) || a.f.name.localeCompare(b.f.name); }
-  function groups(rows, o, sn) {   /* -> {unf: rows not in a folder, gs: [{f, rows}]}, each sorted */
+  function groups(rows, o, sn) {   /* -> {unf: rows not in a folder, tree: [{f, rows, kids, count}]}, each level sorted */
     var cmpR = function (a, b) { return (recentKey(b, sn) - recentKey(a, sn)) || ((+sn.added[b.f.name] || 0) - (+sn.added[a.f.name] || 0)) || tie(a, b); };   /* last opened (or studied) first, then never-opened decks newest-added first */
     var pos = {}; o.order.forEach(function (n, k) { pos[n] = k; });
     var cmpC = function (a, b) { var x = own(pos, a.f.name) ? pos[a.f.name] : -1, y = own(pos, b.f.name) ? pos[b.f.name] : -1; return (x - y) || cmpR(a, b); };   /* decks not placed yet go on top */
-    var cmp = o.sort === 'custom' ? cmpC : cmpR, by = {}, unf = [];
-    o.folders.forEach(function (f) { by[f.id] = []; });
-    rows.forEach(function (r) { var fid = own(o.in, r.f.name) ? o.in[r.f.name] : ''; (fid && by[fid] ? by[fid] : unf).push(r); });
-    unf.sort(cmp);
-    var gs = o.folders.map(function (f, k) { by[f.id].sort(cmp); return { f: f, rows: by[f.id], k: k }; });
-    if (o.sort !== 'custom') gs.sort(function (a, b) {
-      var ra = a.rows[0], rb = b.rows[0];
-      return ((rb ? recentKey(rb, sn) : 0) - (ra ? recentKey(ra, sn) : 0)) || ((rb ? +sn.added[rb.f.name] || 0 : 0) - (ra ? +sn.added[ra.f.name] || 0 : 0)) || (a.k - b.k);
-    });
-    return { unf: unf, gs: gs };
+    var cmp = o.sort === 'custom' ? cmpC : cmpR, node = {}, unf = [], top = [];
+    o.folders.forEach(function (f, k) { node[f.id] = { f: f, rows: [], kids: [], k: k }; });
+    rows.forEach(function (r) { var fid = own(o.in, r.f.name) ? o.in[r.f.name] : ''; (fid && node[fid] ? node[fid].rows : unf).push(r); });
+    o.folders.forEach(function (f) { (f.parent && node[f.parent] ? node[f.parent].kids : top).push(node[f.id]); });
+    var order = function (list) { if (o.sort !== 'custom') list.sort(function (a, b) { return (b.best - a.best) || (b.added - a.added) || (a.k - b.k); }); };
+    var fin = function (n) {
+      n.rows.sort(cmp); n.kids.forEach(fin); order(n.kids);
+      n.count = n.rows.length; n.best = 0; n.added = 0;
+      n.rows.forEach(function (r) { n.best = Math.max(n.best, recentKey(r, sn)); n.added = Math.max(n.added, +sn.added[r.f.name] || 0); });
+      n.kids.forEach(function (k) { n.count += k.count; n.best = Math.max(n.best, k.best); n.added = Math.max(n.added, k.added); });
+    };
+    unf.sort(cmp); top.forEach(fin); order(top);
+    return { unf: unf, tree: top };
   }
 
+  function levelOf(elm) { var d = 0, n = elm; while (n && n.id !== 'list') { if (n.classList && n.classList.contains('ed-sec') && !n.classList.contains('unf')) d++; n = n.parentNode; } return d; }   /* folders around (and including) elm */
+  function heightOf(sec) { var h = 0; sec.querySelector(':scope > .ed-decks').querySelectorAll(':scope > .ed-sec').forEach(function (k) { h = Math.max(h, heightOf(k)); }); return h + 1; }
   function renderEdit(list, g) {
     list.classList.add('editing');
-    var o = org();
+    var o = org(), opts = [{ id: '', name: 'No folder', d: 0 }];
+    (function add(ns, d) { ns.forEach(function (n) { opts.push({ id: n.f.id, name: n.f.name, d: d }); add(n.kids, d + 1); }); })(g.tree, 0);
     var grip = function (label, kind) { var b = el('button', 'grip', '⠿'); b.type = 'button'; b.setAttribute('aria-label', label); b.dataset.kind = kind; return b; };
-    var sec = function (f, rows) {
-      var li = el('li', 'ed-sec' + (f ? '' : ' unf')), h = el('div', 'ed-head'), ul = el('ul', 'ed-decks');
+    var icoBtn = function (svg, cls, label, fn) { var b = el('button', 'btn sm ico' + cls); b.type = 'button'; b.innerHTML = svg; b.setAttribute('aria-label', label); b.title = label; b.onclick = fn; return b; };
+    var deckRow = function (r, fid) {
+      var i = r.info, d = el('li', 'ed-deck'), t = el('div', 'ed-t'), sel = el('select');
+      d.dataset.file = r.f.name;
+      d.appendChild(grip('Move ' + i.title + ' (drag, or arrow keys)', 'deck'));
+      t.appendChild(el('b', '', i.title)); t.appendChild(el('small', '', (i.course ? i.course + ' · ' : '') + r.f.name));
+      if (o.folders.length) {
+        sel.setAttribute('aria-label', 'Folder for ' + i.title);
+        opts.forEach(function (x) { var op = el('option', '', x.id ? '   '.repeat(x.d) + '📁 ' + x.name : x.name); op.value = x.id; sel.appendChild(op); });
+        sel.value = fid; sel.onchange = function () { moveTo(r.f.name, sel.value); };
+        t.appendChild(sel);
+      }
+      d.appendChild(t);
+      if (!IS_UPSTREAM && !i.other) { var x = el('button', 'btn sm danger x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + i.title + ' from your site'); x.onclick = function () { removeDeck(r.f.name, i.title); }; d.appendChild(x); }
+      return d;
+    };
+    var sec = function (n) {
+      var f = n && n.f, li = el('li', 'ed-sec' + (f ? '' : ' unf')), h = el('div', 'ed-head'), ul = el('ul', 'ed-decks');
       li.dataset.f = f ? f.id : '';
       if (f) {
         h.appendChild(grip('Move folder ' + f.name + ' (drag, or arrow keys)', 'sec'));
-        h.appendChild(el('b', 'nm', '📁 ' + f.name)); h.appendChild(el('span', 'cnt', String(rows.length)));
-        var rn = el('button', 'btn sm', 'Rename'); rn.type = 'button'; rn.setAttribute('aria-label', 'Rename folder ' + f.name); rn.onclick = function () { renameFolder(f.id); };
-        var dl = el('button', 'btn sm danger', 'Delete'); dl.type = 'button'; dl.setAttribute('aria-label', 'Delete folder ' + f.name); dl.onclick = function () { deleteFolder(f.id); };
-        h.appendChild(rn); h.appendChild(dl);
-      } else { h.appendChild(el('b', 'nm', o.folders.length ? 'Not in a folder' : 'Your decks')); h.appendChild(el('span', 'cnt', String(rows.length))); }
-      rows.forEach(function (r) {
-        var i = r.info, d = el('li', 'ed-deck'), t = el('div', 'ed-t'), sel = el('select');
-        d.dataset.file = r.f.name;
-        d.appendChild(grip('Move ' + i.title + ' (drag, or arrow keys)', 'deck'));
-        t.appendChild(el('b', '', i.title)); t.appendChild(el('small', '', (i.course ? i.course + ' · ' : '') + r.f.name));
-        if (o.folders.length) {
-          sel.setAttribute('aria-label', 'Folder for ' + i.title);
-          [{ id: '', name: 'No folder' }].concat(o.folders).forEach(function (x) { var op = el('option', '', x.id ? '📁 ' + x.name : x.name); op.value = x.id; sel.appendChild(op); });
-          sel.value = f ? f.id : ''; sel.onchange = function () { moveTo(r.f.name, sel.value); };
-          t.appendChild(sel);
-        }
-        d.appendChild(t);
-        if (!IS_UPSTREAM && !i.other) { var x = el('button', 'btn sm danger x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + i.title + ' from your site'); x.onclick = function () { removeDeck(r.f.name, i.title); }; d.appendChild(x); }
-        ul.appendChild(d);
-      });
-      li.appendChild(h); li.appendChild(ul); list.appendChild(li);
+        h.appendChild(el('b', 'nm', '📁 ' + f.name)); h.appendChild(el('span', 'cnt', String(n.count)));
+        h.appendChild(icoBtn(PENCIL, '', 'Rename folder ' + f.name, function () { renameFolder(f.id); }));
+        h.appendChild(icoBtn(TRASH, ' danger', 'Delete folder ' + f.name, function () { deleteFolder(f.id); }));
+        n.kids.forEach(function (k) { ul.appendChild(sec(k)); });
+        n.rows.forEach(function (r) { ul.appendChild(deckRow(r, f.id)); });
+      } else {
+        h.appendChild(el('b', 'nm', o.folders.length ? 'Not in a folder' : 'Your decks')); h.appendChild(el('span', 'cnt', String(g.unf.length)));
+        g.unf.forEach(function (r) { ul.appendChild(deckRow(r, '')); });
+      }
+      li.appendChild(h); li.appendChild(ul); return li;
     };
-    sec(null, g.unf); g.gs.forEach(function (G) { sec(G.f, G.rows); });
+    list.appendChild(sec(null)); g.tree.forEach(function (n) { list.appendChild(sec(n)); });
     list.querySelectorAll('.grip').forEach(function (b) {
       var node = b.closest(b.dataset.kind === 'sec' ? '.ed-sec' : '.ed-deck');
       b.addEventListener('pointerdown', function (e) { startDrag(e, b, node, b.dataset.kind); });
       b.addEventListener('keydown', function (e) { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); keyMove(node, b.dataset.kind, e.key === 'ArrowUp' ? -1 : 1); } });
     });
-    if (refocus) { var q = refocus.file != null ? '.ed-deck[data-file="' + CSS.escape(refocus.file) + '"] .grip' : '.ed-sec[data-f="' + CSS.escape(refocus.f) + '"] .grip'; var fb = list.querySelector(q); refocus = null; if (fb) fb.focus(); }
+    if (refocus) { var q = refocus.file != null ? '.ed-deck[data-file="' + CSS.escape(refocus.file) + '"] .grip' : '.ed-sec[data-f="' + CSS.escape(refocus.f) + '"] > .ed-head .grip'; var fb = list.querySelector(q); refocus = null; if (fb) fb.focus(); }
   }
-  function commitDom(keepSort) {   /* the edit list's order on screen becomes the saved order */
-    var o = org(), by = {}, folders = [], inn = {}, order = [], onScreen = {};
-    o.folders.forEach(function (f) { by[f.id] = f; });
-    $('list').querySelectorAll('.ed-sec').forEach(function (sec) {
-      var fid = sec.dataset.f; if (fid && by[fid]) folders.push(by[fid]);
-      sec.querySelectorAll('.ed-deck').forEach(function (d) { var n = d.dataset.file; onScreen[n] = 1; order.push(n); if (fid && by[fid]) inn[n] = fid; });
-    });
+  function commitDom(keepSort, extra, note) {   /* the edit list's order and nesting on screen become the saved ones */
+    var o = org(), by = {}, folders = [], inn = {}, order = [], onScreen = {}, placed = {};
+    o.folders.forEach(function (f) { by[f.id] = f; }); if (extra) by[extra.id] = extra;
+    (function walk(box, pid) {
+      [].forEach.call(box.children, function (ch) {
+        if (ch.classList.contains('ed-deck')) { var n = ch.dataset.file; onScreen[n] = 1; order.push(n); if (pid) inn[n] = pid; }
+        else if (ch.classList.contains('unf')) walk(ch.querySelector(':scope > .ed-decks'), '');
+        else if (ch.classList.contains('ed-sec') && own(by, ch.dataset.f) && !own(placed, ch.dataset.f)) {
+          var f = by[ch.dataset.f]; placed[f.id] = 1; folders.push({ id: f.id, name: f.name, closed: !!f.closed, parent: pid });
+          walk(ch.querySelector(':scope > .ed-decks'), f.id);
+        }
+      });
+    })($('list'), '');
+    o.folders.forEach(function (f) { if (!own(placed, f.id)) folders.push(f); });
     Object.keys(o.in).forEach(function (n) { if (!own(onScreen, n)) inn[n] = o.in[n]; });   /* decks the list isn't showing right now keep their folder */
     o.order.forEach(function (n) { if (!own(onScreen, n)) order.push(n); });
     var switched = !keepSort && o.sort !== 'custom';
     o.folders = folders; o.in = inn; o.order = order; if (!keepSort) o.sort = 'custom';
-    setOrg(o); render(load(), switched ? 'Sorting by My order now (tap Recent to go back).' : null);
+    setOrg(o); render(load(), note || (switched ? 'Sorting by My order now (tap Recent to go back).' : null));
   }
   function startDrag(e, grip, node, kind) {
     if (e.button > 0 || !node) return;
     e.preventDefault();
     try { grip.setPointerCapture(e.pointerId); } catch (x) {}
-    var list = $('list'), fromSec = node.closest('.ed-sec'), fromPrev = node.previousElementSibling, startY = e.clientY, moved = false;
+    var list = $('list'), fromParent = node.parentNode, fromPrev = node.previousElementSibling, startY = e.clientY, moved = false, mergeEl = null;
     dragOn = true; renderLater = false;
     if (kind === 'sec') node.classList.add('shut');
+    var H = kind === 'sec' ? heightOf(node) : 0;
     var rc = node.getBoundingClientRect(), dy = e.clientY - rc.top, ph = el('li', 'ph'), lastX = e.clientX, lastY = e.clientY, raf = 0;
     ph.style.height = rc.height + 'px';
     node.parentNode.insertBefore(ph, node);
     node.classList.add('dragging'); node.style.position = 'fixed'; node.style.left = rc.left + 'px'; node.style.top = rc.top + 'px'; node.style.width = rc.width + 'px';
+    function merge(x) { if (mergeEl === x) return; if (mergeEl) mergeEl.classList.remove('merge'); mergeEl = x || null; if (x) x.classList.add('merge'); }
     function place() {
       node.style.top = (lastY - dy) + 'px';
-      var t = document.elementFromPoint(lastX, lastY); if (!t || !list.contains(t)) return;
+      var t = document.elementFromPoint(lastX, lastY); if (!t || !list.contains(t)) { merge(null); return; }
       if (kind === 'deck') {
         var d = t.closest('.ed-deck');
-        if (d && d !== node) { var b = d.getBoundingClientRect(); d.parentNode.insertBefore(ph, lastY < b.top + b.height / 2 ? d : d.nextSibling); return; }
+        if (d && d !== node) {
+          var b = d.getBoundingClientRect(), y = (lastY - b.top) / b.height;
+          if (y > 0.3 && y < 0.7 && levelOf(d) + 1 <= MAXD) { merge(d); return; }   /* on the middle of another deck: make a folder */
+          merge(null); d.parentNode.insertBefore(ph, y < 0.5 ? d : d.nextSibling); return;
+        }
+        merge(null);
         var s2 = t.closest('.ed-sec'); if (!s2) return;
-        var ul = s2.querySelector('.ed-decks');
-        if (t.closest('.ed-head')) ul.insertBefore(ph, ul.firstChild); else if (!ul.querySelector('.ed-deck:not(.dragging)')) ul.appendChild(ph);
+        var ul = s2.querySelector(':scope > .ed-decks'), fd = ul.querySelector(':scope > .ed-deck:not(.dragging)');
+        if (t.closest('.ed-head')) ul.insertBefore(ph, fd); else if (!fd && ph.parentNode !== ul) ul.appendChild(ph);   /* decks sit below a folder's subfolders */
       } else {
-        var s3 = t.closest('.ed-sec');
-        if (s3 && s3 !== node && !s3.classList.contains('unf')) { var b3 = s3.getBoundingClientRect(); s3.parentNode.insertBefore(ph, lastY < b3.top + b3.height / 2 ? s3 : s3.nextSibling); }
+        var s3 = t.closest('.ed-sec'), hd = t.closest('.ed-head');
+        if (!s3 || s3 === node) { merge(null); return; }
+        if (s3.classList.contains('unf')) { merge(null); if (hd) list.insertBefore(ph, s3.nextSibling); return; }
+        var lv = levelOf(s3), b3 = (hd || s3).getBoundingClientRect(), y3 = (lastY - b3.top) / b3.height;
+        if (hd && y3 >= 0.35) { merge(lv + H <= MAXD ? s3 : null); return; }   /* on a folder's name: inside it (if not too deep) */
+        merge(null);
+        if (lv - 1 + H > MAXD) return;
+        s3.parentNode.insertBefore(ph, y3 < 0.5 ? s3 : s3.nextSibling);
       }
     }
     function tick() {   /* scroll the page while dragging near the top or bottom edge */
-      var m = 70, v = lastY < m ? -(m - lastY) / 4 : lastY > innerHeight - m ? (lastY - innerHeight + m) / 4 : 0;
+      var m = 70, tz = Math.max(m, $('orgedit').getBoundingClientRect().bottom + 50), v = lastY < tz ? -(tz - lastY) / 4 : lastY > innerHeight - m ? (lastY - innerHeight + m) / 4 : 0;   /* the top zone starts below the sticky toolbar */
       if (v && moved) { scrollBy(0, v); place(); }
       raf = requestAnimationFrame(tick);
     }
@@ -553,28 +618,46 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       cancelAnimationFrame(raf);
       grip.removeEventListener('pointermove', mv); grip.removeEventListener('pointerup', up); grip.removeEventListener('pointercancel', up);
       node.classList.remove('dragging', 'shut'); node.removeAttribute('style');
+      var m = mergeEl; merge(null); dragOn = false;
       ph.parentNode.replaceChild(node, ph);
-      dragOn = false;
-      var toSec = node.closest('.ed-sec');
-      if (node.previousElementSibling === fromPrev && toSec === fromSec && node.parentNode === (kind === 'sec' ? list : fromSec.querySelector('.ed-decks'))) { if (renderLater) render(load()); return; }   /* dropped where it was */
+      if (m && kind === 'deck') return folderFrom(node, m);
+      if (m) {   /* folder dropped on a folder's name */
+        var into = m.querySelector(':scope > .ed-decks'); into.insertBefore(node, into.querySelector(':scope > .ed-deck'));
+        refocus = { f: node.dataset.f }; return commitDom(true);
+      }
+      if (node.parentNode === fromParent && node.previousElementSibling === fromPrev) { if (renderLater) render(load()); return; }   /* dropped where it was */
       refocus = kind === 'sec' ? { f: node.dataset.f } : { file: node.dataset.file };
-      commitDom(kind === 'deck' && toSec !== fromSec);   /* only moved into another folder: keep Recent sorting */
+      commitDom(node.parentNode !== fromParent);   /* only moved into another folder: keep Recent sorting */
     }
     grip.addEventListener('pointermove', mv); grip.addEventListener('pointerup', up); grip.addEventListener('pointercancel', up);
   }
+  function folderFrom(a, b) {   /* deck a was dropped on deck b: both go into a new folder where b was */
+    var c = load() || { decks: {} }, ci = function (n) { return String(((c.decks[n] || {}).info || {}).course || '').trim(); };
+    var ca = ci(a.dataset.file), cb = ci(b.dataset.file);
+    var name = askName('Name the new folder:', ca && ca === cb ? ca : 'New folder');
+    if (!name) { render(load()); return; }
+    var id = newFolderId(), sec = el('li', 'ed-sec'), ul = el('ul', 'ed-decks'), home = b.closest('.ed-sec');
+    sec.dataset.f = id; sec.appendChild(el('div', 'ed-head')); sec.appendChild(ul);
+    if (home.classList.contains('unf')) $('list').insertBefore(sec, home.nextSibling);
+    else b.parentNode.insertBefore(sec, b.parentNode.querySelector(':scope > .ed-deck'));
+    ul.appendChild(b); ul.appendChild(a);
+    refocus = { f: id };
+    commitDom(true, { id: id, name: name, closed: false }, 'Made folder “' + name + '”.');
+  }
   function keyMove(node, kind, dir) {
     var list = $('list'), keep = false;
-    if (kind === 'sec') {
+    if (kind === 'sec') {   /* folders: up or down among the folders next to them */
       var sib = dir < 0 ? node.previousElementSibling : node.nextElementSibling;
-      if (!sib || sib.classList.contains('unf')) return;
-      list.insertBefore(node, dir < 0 ? sib : sib.nextSibling);
+      if (!sib || !sib.classList.contains('ed-sec') || sib.classList.contains('unf')) return;
+      node.parentNode.insertBefore(node, dir < 0 ? sib : sib.nextSibling);
     } else {
       var s = dir < 0 ? node.previousElementSibling : node.nextElementSibling;
-      if (s) node.parentNode.insertBefore(node, dir < 0 ? s : s.nextSibling);
-      else {   /* past the end of this folder: into the next (or previous) one */
-        var sec = node.closest('.ed-sec'), other = dir < 0 ? sec.previousElementSibling : sec.nextElementSibling;
+      if (s && s.classList.contains('ed-deck')) node.parentNode.insertBefore(node, dir < 0 ? s : s.nextSibling);
+      else {   /* past the end of this folder's decks: into the folder above or below on screen */
+        var all = [].slice.call(list.querySelectorAll('.ed-sec')), other = all[all.indexOf(node.closest('.ed-sec')) + dir];
         if (!other) return;
-        var ul = other.querySelector('.ed-decks'); if (dir < 0) ul.appendChild(node); else ul.insertBefore(node, ul.firstChild);
+        var ul = other.querySelector(':scope > .ed-decks');
+        if (dir < 0) ul.appendChild(node); else ul.insertBefore(node, ul.querySelector(':scope > .ed-deck'));
         keep = true;
       }
     }
@@ -592,7 +675,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   function askName(q, d) { var n = prompt(q, d || ''); return n == null ? null : String(n).trim().slice(0, 40); }
   function newFolder() {
     var n = askName('Folder name (for example a class, like FIN 331):'); if (!n) return;
-    var o = org(); var id = newFolderId(); o.folders.unshift({ id: id, name: n, closed: false }); setOrg(o); refocus = { f: id }; render(load(), 'Made folder “' + n + '”. Drag decks into it, or pick it under a deck.');
+    var o = org(); var id = newFolderId(); o.folders.unshift({ id: id, name: n, closed: false, parent: '' }); setOrg(o); refocus = { f: id }; render(load(), 'Made folder “' + n + '”. Drag decks into it, or pick it under a deck.');
   }
   function renameFolder(id) {
     var o = org(), f = o.folders.filter(function (x) { return x.id === id; })[0]; if (!f) return;
@@ -600,9 +683,11 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   }
   function deleteFolder(id) {
     var o = org(), f = o.folders.filter(function (x) { return x.id === id; })[0]; if (!f) return;
-    if (!confirm('Delete the folder “' + f.name + '”?\n\nIts decks stay on your site; they just move out of the folder.')) return;
+    var par = f.parent || '', kids = o.folders.some(function (x) { return x.parent === id; });
+    if (!confirm('Delete the folder “' + f.name + '”?\n\nIts decks' + (kids ? ' and folders' : '') + ' stay on your site; they just move up one level.')) return;
     o.folders = o.folders.filter(function (x) { return x.id !== id; });
-    Object.keys(o.in).forEach(function (n) { if (o.in[n] === id) delete o.in[n]; });
+    o.folders.forEach(function (x) { if (x.parent === id) x.parent = par; });
+    Object.keys(o.in).forEach(function (n) { if (o.in[n] === id) { if (par) o.in[n] = par; else delete o.in[n]; } });
     setOrg(o); render(load(), 'Deleted folder “' + f.name + '”.');
   }
   function groupByClass() {
@@ -612,7 +697,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       var i = (c.decks[fl.name] || {}).info || {}, cn = String(i.course || '').trim().slice(0, 40);
       if (!cn || (own(o.in, fl.name) && o.folders.some(function (f) { return f.id === o.in[fl.name]; }))) return;
       var f = byName[cn.toLowerCase()];
-      if (!f) { f = { id: newFolderId() + made, name: cn, closed: false }; o.folders.push(f); byName[cn.toLowerCase()] = f; made++; }
+      if (!f) { f = { id: newFolderId() + made, name: cn, closed: false, parent: '' }; o.folders.push(f); byName[cn.toLowerCase()] = f; made++; }
       o.in[fl.name] = f.id; moved++;
     });
     if (!moved) { $('status').textContent = 'Nothing to group: every deck with a class name is already in a folder.'; return; }
