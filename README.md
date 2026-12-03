@@ -34,7 +34,8 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 ## What you can do from your site
 
 - **Add a deck:** paste the AI's JSON, add a friend's deck from a link, or upload a saved `.html` file. Paste the prompt's *add* or *upgrade* results to merge them into an existing deck.
-- **Share with friends:** every deck has a **Share with friends** button. Your friend adds it with **Add a deck → From a link** and gets their own copy, with their own progress. When you improve the deck, their card shows **Update available**.
+- **Share with friends:** every deck has a **Share with friends** button. It asks whether your friend already uses UnChalked. If they do, they add the deck with **Add a deck → From a link** and get their own copy, with their own progress; when you improve the deck, their card shows **Update available**. If they don't, they get a link that opens the deck right away with no account, and they can set up their own UnChalked from there.
+- **Share UnChalked:** tap **💬 Share UnChalked with a friend** at the bottom of the launcher, or use **Settings → Share UnChalked** in any deck.
 - **Updates:** when a new version of UnChalked comes out, your site shows **UnChalked update available**. One tap updates the app in all your decks. Your decks and your progress don't change.
 - **Study buddies:** tap **Buddies**, turn on sharing and send your code to a friend. When you've both added each other's code, your decks show each other's **% mastered** and **day streak 🔥**.
 - **Folders:** tap the **✎ pencil** to organize. Drop one deck on another to make a folder, drop a folder on a folder's name to nest it (up to 3 levels), drag ⠿ to reorder, or tap **Group by class**. You can remove decks there too. Sort by **Recent** (last opened, then newest added) or **My order**. Your 3 most recently opened decks also sit at the top. With sync on, your folders follow you to your other devices.
@@ -85,4 +86,4 @@ Otherwise, you are guiding a student through setting up UnChalked. They do every
 
 Questions or ideas: use **Send feedback** in UnChalked.
 
-Current version: launcher 1.8 · app 5.4
+Current version: launcher 1.9 · app 5.5

@@ -551,7 +551,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
    (esc) before the small inline subset is applied (fmt).
    ===================================================================== */
 var LS = 'studytool:';
-var VERSION = '5.4';
+var VERSION = '5.5';
 
 /* ---------- utilities ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -985,7 +985,6 @@ function unitInfo(u) {
   var st = !latest ? 'new' : latest.last === 'wrong' ? 'missed' : proven >= need ? 'mastered' : 'learning';
   return { status: st, proven: proven, need: need };
 }
-function unitsFor(chapterId) { return conceptUnits().filter(function (u) { return chapterId == null || u.chapter === chapterId; }); }
 function unitCounts(units) { var c = { mastered: 0, learning: 0, missed: 0, new: 0 }; units.forEach(function (u) { c[unitInfo(u).status]++; }); return c; }
 /* deck labels (meta.labels) with defaults; the objective label reads "Concept" in concept mode */
 var LAB_DEF = { chapter: 'Chapter', objective: 'Objective', topic: 'Topic' };
@@ -1451,13 +1450,25 @@ function feedbackHref() {
   var body = '\n\n\n(For context, please keep this:)\nApp: UnChalked v' + VERSION + (d ? '\nDeck: ' + plain(d.title) : '');
   return 'mailto:' + feedbackAddr() + '?subject=' + encodeURIComponent('UnChalked suggestion') + '&body=' + encodeURIComponent(body);
 }
-/* "Share with friends" (v5): a friend pastes this link into their launcher's Add a deck → From a link and gets their own copy */
-function shareDeck() {
-  var url = location.href.split('#')[0].split('?')[0], title = plain(S.deck.meta.title);
-  var text = 'Here’s my UnChalked deck “' + title + '”. To add it: open your UnChalked launcher → Add a deck → From a link, and paste this link. New to UnChalked? It’s free: github.com/unchalked/unchalked';
-  if (navigator.share) { navigator.share({ title: title, text: text, url: url }).catch(function () {}); return; }
-  copyText(text + '\n' + url, 'Share link');
+/* "Share with friends" (v5.5): asks whether the friend already uses UnChalked, since they need different links.
+   Users get the deck's own link (launcher → Add a deck → From a link, and they get updates); others get the setup page, which opens the deck with no account. */
+var UPSTREAM_URL = 'https://unchalked.github.io/unchalked/';
+var APP_SHARE_TEXT = 'I’ve been studying with UnChalked, a free study app: flashcards, quizzes and short readings made from your class notes with any AI chat. You can try it with no account:';
+function shareOut(title, text, url, what) {
+  if (navigator.share) { navigator.share({ title: title, text: text, url: url }).then(closeModal, function () {}); return; }
+  copyText(text + '\n' + url, what);
 }
+function deckShareUrl() { return location.href.split('#')[0].split('?')[0]; }
+function shareDeck() {
+  var title = plain(S.deck.meta.title);
+  openModal('Share “' + title + '”', '<p class="small" style="margin-top:0">Does your friend already use UnChalked? What you send is different.</p><div class="opts">' +
+    '<div class="opt-wrap"><button type="button" class="opt" data-action="share-deck-user" id="share-user"><span class="opt-text"><strong>They already use UnChalked</strong><span class="help" style="display:block">Sends this deck’s link. They tap <em>Add a deck → From a link</em> in their launcher, and they’ll get your updates when you change the deck.</span></span></button></div>' +
+    '<div class="opt-wrap"><button type="button" class="opt" data-action="share-deck-new" id="share-new"><span class="opt-text"><strong>They don’t use UnChalked yet</strong><span class="help" style="display:block">Sends a link that opens this deck right away, free and with no account. From there they can set up their own UnChalked to keep it and get your updates.</span></span></button></div></div>',
+    '<button class="btn" data-action="modal-close">Close</button>');
+}
+function shareDeckUser() { var t = plain(S.deck.meta.title); shareOut(t, 'Here’s my UnChalked deck “' + t + '”. In your UnChalked launcher, tap Add a deck → From a link and paste this link:', deckShareUrl(), 'Message and link'); }
+function shareDeckNew() { var t = plain(S.deck.meta.title); shareOut(t, 'Here’s a study deck I made: “' + t + '”. Open this link to study it (flashcards, quizzes and readings). It’s free, no account needed, and works on your phone:', UPSTREAM_URL + 'setup.html?deck=' + encodeURIComponent(deckShareUrl()), 'Message and link'); }
+function shareApp() { shareOut('UnChalked', APP_SHARE_TEXT, UPSTREAM_URL + 'setup', 'Message and link'); }
 function readFileText(file, cb) { var r = new FileReader(); r.onload = function () { cb(String(r.result || '')); }; r.onerror = function () { toast('Could not read that file.'); }; r.readAsText(file); }
 
 /* ---------- small render helpers ---------- */
@@ -1650,7 +1661,7 @@ VIEWS.dashboard = function () {
   var d = S.deck, all = allItems(), c = counts(all);
   var starredAll = all.filter(isStarred), starredN = starredAll.length, starredT = starredAll.filter(function (it) { return it.term != null; }).length, focusN = focusEntries().length, concept = masteryMode() === 'concept';
   var h = '<section class="card hero set-head"><div class="hero-head"><div style="min-width:0"><p class="eyebrow">' + esc(d.meta.course || 'Study deck') + '</p>' +
-    '<h1 id="view-title" tabindex="-1">' + fmt(d.meta.title) + '</h1><p class="muted small">' + plural(d.terms.length, 'term') + ' · ' + plural(d.questions.length, 'question') + (d.meta.updated ? ' · updated ' + esc(d.meta.updated) : '') + '</p>' + (/^https?:$/.test(location.protocol) ? '<button type="button" class="btn sm ghost share-deck" data-action="share-deck" id="btn-share-deck">↗ Share with friends</button>' : '') + '</div>' +
+    '<h1 id="view-title" tabindex="-1">' + fmt(d.meta.title) + '</h1><p class="muted small">' + plural(d.terms.length, 'term') + ' · ' + plural(d.questions.length, 'question') + (d.meta.updated ? ' · updated ' + esc(d.meta.updated) : '') + '</p>' + (/^https?:$/.test(location.protocol) && !S.localId ? '<button type="button" class="btn sm ghost share-deck" data-action="share-deck" id="btn-share-deck">↗ Share with friends</button>' : '') + '</div>' +
     (d.meta.docUrl ? docLinkHtml(d.meta.docUrl, 'Study guide') : '') + '</div>';
   if (!all.length) {
     h += '<div class="empty"><p>This deck is empty.</p><div class="actions" style="justify-content:center"><button class="btn primary" data-action="nav" data-view="edit">Add terms and questions</button><button class="btn" data-action="goto-import">Import deck JSON</button></div></div></section>';
@@ -3359,7 +3370,8 @@ var A = {
   },
   'study-one': function (el) { var id = el.dataset.id, k = kindOf(id); startSession(k === 'term' ? 'cards' : 'learn', [{ id: id, kind: k }], { shuffle: false, label: 'single item' }); },
   'copy-link': function (el) { copyText(baseUrl() + '#' + el.dataset.frag, 'Link'); },
-  'share-deck': shareDeck,
+  'share-deck': shareDeck, 'share-deck-user': shareDeckUser, 'share-deck-new': shareDeckNew, 'share-app': shareApp,
+  'copy-app-link': function () { copyText(UPSTREAM_URL + 'setup', 'Link'); },
   'copy-feedback': function () { copyText(feedbackAddr(), 'Email address'); },
   'copy-ai': function (el) { var x = aiText(el.dataset.id); if (x) copyText(x, (S.idx.q[el.dataset.id] ? 'Question' : 'Card') + ' and its context'); },
   'edit-item': function (el) { var id = el.dataset.id; if (S.idx.term[id]) openTermForm(id); else if (S.idx.q[id]) openQuestionForm(id); },
@@ -3506,6 +3518,9 @@ function showSettings() {
       return '<div><label class="chk"><input type="radio" name="s-mastery" id="s-mastery-' + o[0] + '" value="' + o[0] + '"' + (cur === o[0] ? ' checked' : '') + '> ' + esc(o[1]) + '</label></div>';
     }).join('') + '<p class="help">Only changes how progress is counted and shown; nothing is deleted.</p></fieldset>' : '') +
     '<fieldset id="sync-box" data-mode="' + (syncOn() ? 'on' : 'off') + '">' + syncBoxHtml() + '</fieldset>' +
+    '<fieldset id="s-share-box"><legend>Share UnChalked</legend><p class="small muted" style="margin:0 0 8px">Know someone who’d like it? Send them the setup guide: they can try UnChalked right away with no account, or set up their own free site.</p><div class="row">' +
+      '<button type="button" class="btn" data-action="share-app" id="s-share-app">💬 Share with a friend</button>' +
+      '<button type="button" class="btn ghost" data-action="copy-app-link" id="s-share-copy">Copy link</button></div></fieldset>' +
     '<fieldset id="s-feedback-box"><legend>Feedback</legend><p class="small muted" style="margin:0 0 8px">Ideas, bugs, or something confusing? Send a note: it opens your email app with a message to UnChalked.</p><div class="row">' +
       '<a class="btn" id="s-feedback" href="' + esc(feedbackHref()) + '">✉ Send feedback</a>' +
       '<button type="button" class="btn ghost" data-action="copy-feedback" id="s-feedback-copy">Copy email address</button></div></fieldset>' +
