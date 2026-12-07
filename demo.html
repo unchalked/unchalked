@@ -558,7 +558,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
    (esc) before the small inline subset is applied (fmt).
    ===================================================================== */
 var LS = 'studytool:';
-var VERSION = '5.6';
+var VERSION = '5.7';
 
 /* ---------- utilities ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -2600,39 +2600,79 @@ VIEWS.match = function () {
    ===================================================================== */
 var EXAM_ASK = 'I\'ll paste my UnChalked practice test results next. Grade them.';
 function fmtClock(sec) { sec = Math.max(0, Math.floor(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), r = sec % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (r < 10 ? '0' : '') + r; }
-function examDefaults() {
-  var qs = S.deck.questions, n = qs.length, ex = (S.deck.meta && S.deck.meta.exam) || {};
+/* v5.7: a practice test can come from one chapter (e.g. "Practice Test 1"), kept in the order written; optional chapter "minutes" sets its time */
+var RE_TEST_CH = /practice|test|exam|quiz|\bpt\d/i;
+function examSrcOk(src) { return !!(src && S.idx.chap[src] && S.deck.questions.some(function (q) { return q.chapter === src; })); }
+function examPool(src) { return S.deck.questions.filter(function (q) { return !src || q.chapter === src; }); }
+function examSources() {
+  var cnt = {}, tests = [], other = [];
+  S.deck.questions.forEach(function (q) { if (q.chapter) cnt[q.chapter] = (cnt[q.chapter] || 0) + 1; });
+  S.deck.chapters.forEach(function (c) { if (cnt[c.id]) (RE_TEST_CH.test(c.title + ' ' + c.id) ? tests : other).push(c); });
+  return { tests: tests, other: other, cnt: cnt };
+}
+function examDefaults(src) {
+  if (!examSrcOk(src)) src = '';
+  var qs = examPool(src), n = qs.length, ex = (S.deck.meta && S.deck.meta.exam) || {}, nShort = qs.filter(function (q) { return q.type === 'short'; }).length;
+  if (src) {
+    var ch = S.idx.chap[src], cm = Number(ch.minutes), own = isInt(cm, 1, 600);
+    var mins = own ? cm : ex.minutes && ex.questions ? Math.round(ex.minutes * n / ex.questions) : Math.round(n * 1.5);
+    return { n: n, nShort: nShort, count: n, minutes: Math.min(600, Math.max(own ? 1 : 5, mins)), fromDeck: own || !!ex.minutes, src: src, title: plain(ch.title) };
+  }
   var count = Math.min(n, ex.questions || Math.min(20, n));
-  return { n: n, nShort: qs.filter(function (q) { return q.type === 'short'; }).length, count: count, minutes: ex.minutes || Math.max(5, Math.round(count * 1.5)), fromDeck: !!(ex.questions || ex.minutes) };
+  return { n: n, nShort: nShort, count: count, minutes: ex.minutes || Math.max(5, Math.round(count * 1.5)), fromDeck: !!(ex.questions || ex.minutes), src: '', title: '' };
+}
+function examSrcDefault() {
+  if (S.examSrc !== undefined && (S.examSrc === '' || examSrcOk(S.examSrc))) return S.examSrc;
+  var so = examSources(); return so.tests.length ? so.tests[0].id : '';
+}
+function examSrcHelp(d) { return d.src ? 'Questions stay in the order they were written' + (d.nShort ? ', with short answers at the end' : '') + '.' : 'Questions are picked at random from every ' + esc(lab('chapter').toLowerCase()) + '; short answers come last.'; }
+function examSrcChange(el) {
+  var d = examDefaults(el.value); S.examSrc = d.src;
+  var n = $('#exam-n'), m = $('#exam-min'), row = $('#exam-short-row'), help = $('#exam-src-help');
+  if (n) { n.value = d.count; if (n.nextElementSibling) n.nextElementSibling.textContent = 'Up to ' + d.n + '.'; }
+  if (m) m.value = d.minutes;
+  if (help) help.innerHTML = examSrcHelp(d);
+  if (row) { row.hidden = !d.nShort; var c = $('#exam-short-n'); if (c) c.textContent = d.nShort; }
 }
 function openExamSetup() {
-  var d = examDefaults(); if (!d.n) { toast('This deck has no questions.'); return; }
-  var body = '<form id="exam-form" data-submit="exam-start" novalidate><p class="small muted" style="margin-top:0">A timed test with no feedback until you submit. You can flag questions and jump between them. It is not recorded in your mastery numbers.' + (d.fromDeck ? ' The starting numbers come from this deck.' : '') + '</p>' +
+  if (!S.deck.questions.length) { toast('This deck has no questions.'); return; }
+  var d = examDefaults(examSrcDefault()), so = examSources();
+  var opt = function (c) { return '<option value="' + esc(c.id) + '"' + (c.id === d.src ? ' selected' : '') + '>' + esc(plain(c.title)) + ' (' + so.cnt[c.id] + ')</option>'; };
+  var pick = (so.tests.length || so.other.length) ? '<label class="f" for="exam-src">Questions from</label><select id="exam-src" name="exam-src" data-change="exam-src">' +
+    '<option value=""' + (d.src ? '' : ' selected') + '>Mixed from the whole deck (' + S.deck.questions.length + ')</option>' +
+    (so.tests.length ? '<optgroup label="Practice tests">' + so.tests.map(opt).join('') + '</optgroup>' : '') +
+    (so.other.length ? '<optgroup label="' + esc(lab('chapter', true)) + '">' + so.other.map(opt).join('') + '</optgroup>' : '') +
+    '</select><div class="help" id="exam-src-help">' + examSrcHelp(d) + '</div>' : '';
+  var body = '<form id="exam-form" data-submit="exam-start" novalidate><p class="small muted" style="margin-top:0">A timed test with no feedback until you submit. You can flag questions and jump between them. It is not recorded in your mastery numbers.' + (d.fromDeck ? ' The starting numbers come from this deck.' : '') + '</p>' + pick +
     field('exam-n', 'Number of questions', String(d.count), { type: 'number', help: 'Up to ' + d.n + '.' }) +
     field('exam-min', 'Time limit (minutes)', String(d.minutes), { type: 'number', help: 'From 1 to 600.' }) +
-    (d.nShort ? '<label class="chk" style="margin-top:10px"><input type="checkbox" id="exam-short" name="exam-short" checked> Include short-answer questions (' + d.nShort + ')</label>' : '') +
+    '<div id="exam-short-row"' + (d.nShort ? '' : ' hidden') + '><label class="chk" style="margin-top:10px"><input type="checkbox" id="exam-short" name="exam-short" checked> Include short-answer questions (<span id="exam-short-n">' + d.nShort + '</span>)</label></div>' +
     '<div class="form-errors" id="form-errors" role="alert"></div></form>';
   openModal('Practice test', body, '<button class="btn" data-action="modal-close">Cancel</button><button class="btn primary" type="submit" form="exam-form" id="exam-go">Start test</button>');
 }
 function submitExamSetup(f) {
-  var n = Number(f.querySelector('[name="exam-n"]').value), mins = Number(f.querySelector('[name="exam-min"]').value), sh = f.querySelector('[name="exam-short"]'), errs = [];
-  var d = examDefaults();
+  var n = Number(f.querySelector('[name="exam-n"]').value), mins = Number(f.querySelector('[name="exam-min"]').value), sh = f.querySelector('[name="exam-short"]'), sel = f.querySelector('[name="exam-src"]'), errs = [];
+  var d = examDefaults(sel ? sel.value : ''); S.examSrc = d.src;
   if (!isInt(n, 1, d.n)) errs.push('Number of questions must be a whole number from 1 to ' + d.n + '.');
   if (!isInt(mins, 1, 600)) errs.push('Time limit must be a whole number of minutes from 1 to 600.');
   if (errs.length) { $('#form-errors').textContent = errs.join(' '); return; }
   closeModal();
-  startExam(n, mins, sh ? sh.checked : true);
+  startExam(n, mins, sh && d.nShort ? sh.checked : true, d.src);
 }
-function startExam(count, minutes, withShort) {
+function startExam(count, minutes, withShort, src) {
   if (S.exam && S.exam.timer) clearInterval(S.exam.timer);
   if (S.session && S.session.answers.length && !S.session.logged) logSession(S.session);
   S.session = null;
-  var pool = S.deck.questions.filter(function (q) { return withShort !== false || q.type !== 'short'; });
+  if (!examSrcOk(src)) src = '';
+  var pool = examPool(src).filter(function (q) { return withShort !== false || q.type !== 'short'; });
   if (!pool.length) { toast('No questions to use for a test.'); return false; }
   var ids = shuffle(pool.map(function (q) { return q.id; })).slice(0, Math.max(1, Math.min(count, pool.length)));
+  if (src) { var at = {}; pool.forEach(function (q, i) { at[q.id] = i; }); ids.sort(function (a, b) { return at[a] - at[b]; }); }   /* v5.7: one test keeps its written order */
+  var isSh = function (id) { return S.idx.q[id].type === 'short'; };
+  ids = ids.filter(function (id) { return !isSh(id); }).concat(ids.filter(isSh));   /* short answers last */
   var now = Date.now(), ans = {}, order = {};
   ids.forEach(function (id) { ans[id] = { sel: [], text: '' }; order[id] = optionOrder(S.idx.q[id]); });
-  S.exam = { ids: ids, ans: ans, order: order, flags: {}, pos: 0, minutes: minutes, startedAt: now, endAt: now + minutes * 60000, done: false, auto: false, warned: {}, usedSec: 0, res: null, timer: setInterval(examTick, 1000) };
+  S.exam = { ids: ids, ans: ans, order: order, flags: {}, pos: 0, src: src, title: src ? plain(S.idx.chap[src].title) : '', minutes: minutes, startedAt: now, endAt: now + minutes * 60000, done: false, auto: false, warned: {}, usedSec: 0, res: null, timer: setInterval(examTick, 1000) };
   go('exam');
   return true;
 }
@@ -2700,7 +2740,7 @@ function examQuestionView(x) {
   var h = '<div class="sess-head"><button class="btn sm ghost" data-action="exam-quit" id="exam-quit" title="Leave without submitting">✕ Quit</button>' +
     '<span class="match-time exam-time' + (left <= 60 ? ' low' : '') + '" id="exam-timer" role="timer" aria-label="Time left">' + fmtClock(left) + '</span>' +
     '<button class="btn sm primary" data-action="exam-submit" id="exam-submit">Submit test</button></div>' +
-    '<div class="exam-count small muted" id="exam-count">Practice test · question ' + (x.pos + 1) + ' of ' + x.ids.length + ' · ' + nAns + ' answered</div>' +
+    '<div class="exam-count small muted" id="exam-count">' + (x.title ? esc(x.title) : 'Practice test') + ' · question ' + (x.pos + 1) + ' of ' + x.ids.length + ' · ' + nAns + ' answered</div>' +
     '<h1 class="sr-only" id="view-title" tabindex="-1">Practice test</h1>' + examNavHtml(x);
   h += '<div class="q-meta"><span title="' + esc(lab('chapter')) + '">' + esc(plain(chTitle(q.chapter))) + '</span><span class="spacer"></span>' +
     '<button type="button" class="btn sm ghost" id="exam-flag" data-action="exam-flag" aria-pressed="' + !!x.flags[id] + '">⚑ ' + (x.flags[id] ? 'Flagged' : 'Flag for review') + '</button></div>';
@@ -2726,7 +2766,7 @@ function examChosen(q, sel) { return sel.length ? sel.slice().sort(function (a, 
 function examCorrectText(q) { return q.options.filter(function (o) { return o.correct; }).map(function (o) { return plain(o.text); }).join('; '); }
 function examAiText() {
   var x = S.exam, r = x.res, m = S.deck.meta || {}, course = plain(m.course), title = plain(m.title);
-  var L = ['Please grade my practice test from my UnChalked study deck' + (title ? ' "' + title + '"' : '') + (course ? ' (' + course + ')' : '') + '.', '',
+  var L = ['Please grade my practice test' + (x.title ? ' "' + x.title + '"' : '') + ' from my UnChalked study deck' + (title ? ' "' + title + '"' : '') + (course ? ' (' + course + ')' : '') + '.', '',
     'What I need:',
     '1. For each short-answer question, grade my answer against its rubric. Give points out of the maximum, say which key points I covered and which I missed, and show a better answer.',
     '2. Look at my multiple-choice results and give overall feedback: which topics are weak and what I should study next.',
@@ -2754,7 +2794,7 @@ function examAiText() {
 }
 function examResultsView(x) {
   var r = x.res;
-  var h = '<section class="card" id="exam-results"><p class="eyebrow">Practice test</p><h1 id="view-title" tabindex="-1">' + (x.auto ? 'Time is up' : 'Test results') + '</h1>' + (x.auto ? '<p class="muted">Your test was submitted automatically.</p>' : '');
+  var h = '<section class="card" id="exam-results"><p class="eyebrow">' + (x.title ? esc(x.title) : 'Practice test') + '</p><h1 id="view-title" tabindex="-1">' + (x.auto ? 'Time is up' : 'Test results') + '</h1>' + (x.auto ? '<p class="muted">Your test was submitted automatically.</p>' : '');
   h += r.mcq ? '<p class="score-big" id="exam-score">' + r.right + ' / ' + r.mcq + ' <span class="muted" style="font-size:1.1rem">(' + r.pct + '%)</span></p><p class="muted" style="margin-top:0">Multiple choice, scored now.</p>' : '<p class="score-big" id="exam-score">No multiple-choice questions</p>';
   h += '<p class="small" id="exam-meta">Time used: ' + fmtClock(x.usedSec) + ' of ' + fmtClock(x.minutes * 60) + ' · ' + plural(r.unanswered, 'question') + ' left unanswered' + (r.short ? ' · ' + plural(r.short, 'short-answer question') + ' not scored here' : '') + '.</p>';
   h += '<div class="actions">' + (r.wrong.length ? '<button class="btn primary" data-action="exam-retry" id="exam-retry">Practice the ' + plural(r.wrong.length, 'miss', 'misses') + '</button>' : '') +
@@ -4028,6 +4068,7 @@ var SUBMIT = {
 };
 var CHANGE = {
   'scope-mode': function (el) { S.scope.mode = el.value; render(); },
+  'exam-src': examSrcChange,
   'scope-toggle': function (el) { var a = S.scope[el.dataset.dim], i = a.indexOf(el.value); if (el.checked && i < 0) a.push(el.value); if (!el.checked && i >= 0) a.splice(i, 1); render(); },
   'scope-status': function (el) { S.scope.status = el.value; render(); },
   'scope-opt': function (el) { var k = el.dataset.opt; S.scope[k] = el.type === 'checkbox' ? el.checked : (k === 'size' || k === 'per' ? +el.value : el.value); render(); },

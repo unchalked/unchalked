@@ -189,6 +189,7 @@ Top level object:
 | `docUrl` | no | The student's main notes document URL (a full `https://` link), if they gave one. Otherwise omit or use `""`. |
 | `mastery` | no | `"concept"` or `"question"` (section 2b). Omit for a plain QUESTION deck if the student did not ask. |
 | `exam` | no | `{ "questions": 20, "minutes": 30 }`: the starting size and time limit for the app's Practice test (whole numbers; `questions` 1 to 500, `minutes` 1 to 600). Only if the student told you how long or how big their real exam is. Omit it otherwise. |
+| (practice tests) | no | If the student gives you whole practice tests or past exams, put each one in its own chapter whose `title` names it (e.g. `{ "id": "pt1", "title": "Practice Test 1" }`), with its questions in the original order and short answers last. The app lets the student take that one test by itself, in order. Give each test chapter `"minutes"` (a whole number, 1 to 600) when you know its time limit (from the test itself or from the student); this becomes the app's default for that test. Without it, the app scales `meta.exam` to the test's size. |
 | `labels` | no | What the class calls chapters / objectives / topics, e.g. `{ "chapter": "Unit", "objective": "Study guide item" }` (at most 30 characters each). Only if the student gave LABELS. |
 
 Chapter: `{ "id": "ch4", "title": "Bonds", "docAnchor": "" }`. Ids are short slugs (`ch1`, `ch2`, or `wk3` if the class is organized by week).
@@ -300,7 +301,7 @@ Before replying, silently check:
 11. CONCEPT decks: each objective has the target number of distinct questions (not rewordings).
 12. Every reading has a `source` and contains only material-backed content.
 13. No `explain`, `concept` or `explanation` mentions an answer letter (A, B, C); `"shuffle": false` appears only where order truly matters. If a file can be attached, `<deck id>.json` is attached; the friendly "This box is your deck" line sits right before the code block.
-14. Short-answer questions (`"type": "short"`) appear only if the course has written answers; each has `stem`, `modelAnswer`, a `rubric` array and no `options`. `meta.exam` appears only if the student gave their exam size or time.
+14. Short-answer questions (`"type": "short"`) appear only if the course has written answers; each has `stem`, `modelAnswer`, a `rubric` array and no `options`. `meta.exam` appears only if the student gave their exam size or time. Each whole practice test is its own chapter, in its original order, with `minutes` when its time limit is known.
 15. The deck follows the setup the student chose in section 2d (or your stated recommendations), and the first notes bullet states it. If they chose SYNC + PHONE SETUP: YES, the setup guide (section 2e) follows the notes.
 
 ### 7. Google Doc links (`docAnchor`)

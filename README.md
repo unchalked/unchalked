@@ -45,7 +45,7 @@ Plan on about 10 minutes and a free GitHub account. Without a GitHub account you
 - **Make a deck with AI:** **Add a deck → Make a new deck with AI** opens Claude or ChatGPT with the instructions ready. Upload your class files there, copy the AI's whole reply, come back and tap **Paste deck**.
 - **Optional Claude skill:** use Claude a lot? Install [the UnChalked skill](https://unchalked.github.io/unchalked/unchalked-deck-skill.zip) (Customize → Skills → Upload a skill, with Code execution on). Then say "make an UnChalked deck" and Claude hands you a ready deck file.
 - **Study your way:** Learn goes in rounds of 10; in a deck's **Settings** you can count progress from questions only and set how many right answers count as mastered.
-- **Practice tests:** pick how many questions and how long, then take a timed test with no feedback until the end. Multiple-choice is scored right away; **Grade with AI** copies your short answers with the grading guide so Claude or ChatGPT can grade them.
+- **Practice tests:** pick one practice test from your deck (taken in its written order, short answers last) or a random mix, choose how long, then take a timed test with no feedback until the end. Multiple-choice is scored right away; **Grade with AI** copies your short answers with the grading guide so Claude or ChatGPT can grade them.
 - **Safer shuffling:** answers that refer to each other ("Both A and B") keep their order automatically, and deck makers can mark any question `"shuffle": false`.
 - **Rename or remove decks** with the **⋯** button on each card.
 - **Send feedback** with the link at the bottom of your site, or in any deck's **Settings**.
@@ -91,4 +91,4 @@ Otherwise, you are guiding a student through setting up UnChalked. They do every
 
 Questions or ideas: use **Send feedback** in UnChalked.
 
-Current version: launcher 2.0 · app 5.6
+Current version: launcher 2.0 · app 5.7
