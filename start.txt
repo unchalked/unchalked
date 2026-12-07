@@ -18,6 +18,7 @@ Describe both, answer their questions, and let them decide. Do not pick for them
 ### Option A: Local (no account)
 The deck stays in that browser, or in a downloaded HTML file in their Files/Downloads. Either way, their progress saves in the browser.
 
+- Either way it is saved only on the device and browser they are using right now: other devices won't see it.
 - Browser option
   - Pros: instant, and it is always the newest app.
   - Cons: only that device and browser. It is erased if they clear browsing data. iPhone Safari may erase it after about 7 days unused unless it is added to the Home Screen.
@@ -32,7 +33,7 @@ Cons: needs a GitHub account and a token.
 ## Option A steps (local, in chat)
 
 1. Make the deck (see "Making a deck" below).
-2. Have them open https://unchalked.github.io/unchalked/setup?path=local, paste the JSON, and choose Keep in this browser or Download as a file.
+2. Have them open https://unchalked.github.io/unchalked/setup?path=local, paste the AI's whole reply (Paste deck), and choose Keep in this browser or Download as a file.
 
 Fallback without the setup page: open https://unchalked.github.io/unchalked/demo.html -> Edit -> Import / export -> paste -> Replace -> then Save as HTML to download their own file.
 
@@ -52,14 +53,16 @@ Fallback without the setup page: open https://unchalked.github.io/unchalked/demo
 
 ## Making a deck
 
-- Read https://unchalked.github.io/unchalked/DECK_PROMPT.md and follow it exactly: ask its setup questions, ask for their class materials, then reply with the deck JSON in one code block plus the notes it specifies.
+- Read https://unchalked.github.io/unchalked/DECK_PROMPT.md and follow it exactly: ask its setup questions, ask for their class materials, then reply with the deck JSON in one code block (with the one friendly line before it) plus the notes it specifies. If you can make a file, also attach it as <deck id>.json.
 - If you can't open that link, ask them to tap **Copy AI deck prompt** on their site, or the **Copy deck prompt** button on the setup page, and paste it to you.
+- Putting it in the app: on their site's launcher, **Add a deck -> Make a new deck with AI** copies the prompt, and then **Paste deck** takes the AI's answer. They can copy the WHOLE reply: the app finds the deck inside the surrounding text and the code fence, so they don't need to select just the code box.
 - Fix-it loop: if the app reports a problem with the JSON, send the complete corrected JSON.
+- Optional, for people who use Claude a lot: the UnChalked deck skill, a free download at https://unchalked.github.io/unchalked/unchalked-deck-skill.zip. In Claude: Settings -> Capabilities -> turn on Code execution; Customize -> Skills -> + -> Upload a skill and choose the zip; then say "make an UnChalked deck" and upload the class files. Claude hands back a ready deck file. It works on every Claude plan and is never required.
 
 ## A friend sent them a deck link
 
 - With their own site: **Add a deck -> From a link**.
-- Without one: https://unchalked.github.io/unchalked/setup?deck=<the link> lets them study it right away with no account, or set up their own site first and then add it.
+- Without one: https://unchalked.github.io/unchalked/setup?deck=<the link> opens it straight away and saves it on that device with no account (they can then download it or set up their own site), or they can set up their own site first and then add it.
 - Only the own-site route gets the friend's future updates.
 
 ## Common problems
@@ -76,5 +79,6 @@ Fallback without the setup page: open https://unchalked.github.io/unchalked/demo
 - Demo: https://unchalked.github.io/unchalked/demo.html
 - Template repo: https://github.com/unchalked/unchalked
 - Deck prompt: https://unchalked.github.io/unchalked/DECK_PROMPT.md
+- Claude skill (optional): https://unchalked.github.io/unchalked/unchalked-deck-skill.zip
 
 Feedback: UnChalked.help@gmail.com

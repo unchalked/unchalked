@@ -328,6 +328,13 @@ details>summary{cursor:pointer;font-weight:600;padding:4px 0}
 .hero-controls .btn{min-width:44px;font-size:1.2rem;padding:4px 12px}
 .hero-controls #hero-count{min-width:4.5em;text-align:center;font-variant-numeric:tabular-nums}
 /* match */
+.exam-nav{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.exam-nav button{position:relative;min-width:40px;min-height:40px;padding:0 6px;border-radius:10px;border:1px solid var(--border-strong);background:var(--surface);color:var(--text);font:inherit;font-weight:650;cursor:pointer}
+.exam-nav button.ans{background:var(--accent-soft);border-color:var(--accent)}
+.exam-nav button.cur{box-shadow:0 0 0 2px var(--accent)}
+.exam-nav button .fl{position:absolute;top:-6px;right:-3px;font-size:.8rem;color:var(--warn)}
+.exam-time.low{color:var(--bad)}
+.rubric-list{margin:0 0 4px;padding-left:1.2em}
 .match-time{font-weight:700;font-size:1.1rem;font-variant-numeric:tabular-nums;margin-left:auto}
 .match-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:10px}
 @media (min-width:641px){.match-board{grid-template-columns:repeat(3,minmax(0,1fr))}}
@@ -551,7 +558,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
    (esc) before the small inline subset is applied (fmt).
    ===================================================================== */
 var LS = 'studytool:';
-var VERSION = '5.5';
+var VERSION = '5.6';
 
 /* ---------- utilities ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -612,6 +619,7 @@ var ICON = {
   theme: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',
   cards: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="7" width="14" height="12" rx="2"/><path d="M7 7V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/></svg>',
   learn: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg>',
+  exam: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg>',
   quiz: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM9 14l2 2 4-4"/></svg>',
   review: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>',
   match: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/><path d="M10 7.5h4a2 2 0 0 1 2 2V13"/></svg>'
@@ -671,10 +679,40 @@ function jsonErrorInfo(err, s) {
   return { msg: msg.replace(/^JSON\.parse:\s*/, ''), line: line, col: col, snippet: snippet };
 }
 /* Parse deck text. lenient=true also strips code fences / surrounding chatter. */
+/* v5.6: find the deck inside a whole AI reply (prose, ```json fences, notes after): the outermost {...} that parses and looks like a deck */
+function looksLikeDeck(v) { return isObj(v) && (isObj(v.meta) || Array.isArray(v.terms) || Array.isArray(v.questions)); }
+function findBalanced(t, from) {   /* index of the } that closes the { at from, or -1; braces inside strings are skipped */
+  var depth = 0, inStr = false;
+  for (var i = from; i < t.length; i++) {
+    var c = t[i];
+    if (inStr) { if (c === '\\') i++; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true; else if (c === '{') depth++; else if (c === '}') { depth--; if (depth === 0) return i; }
+  }
+  return -1;
+}
+function extractDeck(t) {
+  var i = t.indexOf('{');
+  while (i >= 0) {
+    var j = findBalanced(t, i);
+    if (j > i) {
+      var seg = t.slice(i, j + 1), v = null, rel = false;
+      try { v = JSON.parse(seg); } catch (e) { var r = relaxJson(seg); if (r.changed) { try { v = JSON.parse(r.text); rel = true; } catch (e2) { v = null; } } }
+      if (looksLikeDeck(v)) return { value: v, repaired: rel, trimmed: i > 0 || j < t.length - 1 };
+      i = t.indexOf('{', i + 1);   /* not a deck: look inside it (a deck nested in a wrapper object) */
+    } else i = t.indexOf('{', i + 1);
+  }
+  return null;
+}
 function parseDeckText(text, lenient) {
   var s = String(text == null ? '' : text).replace(/^\uFEFF/, '').trim(), notes = [];
   if (!s) return { ok: false, error: { msg: 'The deck JSON is empty.', snippet: '' } };
   if (lenient) {
+    var ex = extractDeck(s);
+    if (ex) {
+      if (ex.trimmed) notes.push(/```/.test(s) ? 'Removed the AI\'s text and Markdown code fences around the JSON.' : 'Ignored text before or after the JSON object.');
+      if (ex.repaired) notes.push('Repaired the JSON (removed comments, trailing commas, or curly quotes).');
+      return { ok: true, value: ex.value, notes: notes };
+    }
     var fm = s.match(/```[a-zA-Z]*[ \t]*\r?\n([\s\S]*?)```/);
     if (fm) { s = fm[1].trim(); notes.push('Removed Markdown code fences around the JSON.'); }
     var a = s.indexOf('{'), b = s.lastIndexOf('}');
@@ -696,7 +734,7 @@ function strList(v) {
   a.forEach(function (x) { var s = str(x); if (s && out.indexOf(s) < 0) out.push(s); });
   return out;
 }
-var QTYPES = { single: 'single', multi: 'multi', multiple: 'multi', 'select-all': 'multi', select_all: 'multi', 'multi-select': 'multi', multiselect: 'multi', checkbox: 'multi', radio: 'single', mcq: 'single' };
+var QTYPES = { single: 'single', multi: 'multi', multiple: 'multi', 'select-all': 'multi', select_all: 'multi', 'multi-select': 'multi', multiselect: 'multi', checkbox: 'multi', radio: 'single', mcq: 'single', short: 'short', 'short-answer': 'short', short_answer: 'short', shortanswer: 'short', written: 'short', 'free-response': 'short' };
 
 function validateDeck(raw) {
   var rep = { fatal: false, errors: [], warnings: [], deck: null, notes: [] };
@@ -737,6 +775,16 @@ function validateDeck(raw) {
     });
     else if (L0 !== null) warn('fixed', 'meta.labels', 'meta.labels must be an object such as { "chapter": "Unit" }; it was ignored.');
     if (Object.keys(L).length) m.labels = L; else delete m.labels;
+  }
+  /* v5.6 optional: meta.exam = { questions, minutes } gives the Practice test its default size and time limit */
+  if (m.exam !== undefined) {
+    var ex0 = m.exam, ex = {};
+    if (isObj(ex0)) {
+      var eq = Number(ex0.questions), em = Number(ex0.minutes);
+      if (ex0.questions !== undefined && ex0.questions !== null && ex0.questions !== '') { if (isInt(eq, 1, 500)) ex.questions = eq; else warn('fixed', 'meta.exam.questions', 'meta.exam.questions must be a whole number from 1 to 500; it was ignored.'); }
+      if (ex0.minutes !== undefined && ex0.minutes !== null && ex0.minutes !== '') { if (isInt(em, 1, 600)) ex.minutes = em; else warn('fixed', 'meta.exam.minutes', 'meta.exam.minutes must be a whole number from 1 to 600; it was ignored.'); }
+    } else if (ex0 !== null) warn('fixed', 'meta.exam', 'meta.exam must be an object such as { "questions": 20, "minutes": 30 }; it was ignored.');
+    if (Object.keys(ex).length) m.exam = ex; else delete m.exam;
   }
   d.meta = m;
 
@@ -821,11 +869,26 @@ function validateDeck(raw) {
   list('questions').forEach(function (q, i) {
     var p = 'questions[' + i + ']';
     if (!isObj(q)) { warn('skipped', p, 'Not an object; skipped.'); return; }
-    var stem = txt(q.stem) || txt(q.question), label = stem ? '"' + short(stem) + '"' : p;
+    var stem = txt(q.stem) || txt(q.prompt) || txt(q.question), label = stem ? '"' + short(stem) + '"' : p;
     if (!stem) { warn('skipped', p, 'Question has no "stem"; skipped.'); return; }
     var id = cleanId(q.id);
     if (!id) { id = 'q-auto-' + hashStr(stem); warn('fixed', p, 'Question ' + label + ' has no id; using "' + id + '".'); }
     if (itemIds[id]) { warn('skipped', p, 'Duplicate id "' + id + '" (question ' + label + '); skipped.'); return; }
+    if (QTYPES[str(q.type).toLowerCase()] === 'short') {   /* v5.6 optional short-answer question: no options; a model answer and/or rubric to self-check against */
+      var ma = txt(q.modelAnswer) || txt(q.answer), rub = q.rubric, rout = [];
+      if (typeof rub === 'string') rub = rub.split('\n').map(function (x) { return x.replace(/^\s*[-•]\s+/, ''); });
+      if (Array.isArray(rub)) rub.forEach(function (x) { var t = typeof x === 'string' ? txt(x) : ''; if (t) rout.push(t); });
+      if (!ma && !rout.length) { warn('skipped', p, 'Short-answer question ' + label + ' needs a "modelAnswer" or a "rubric" list; skipped.'); return; }
+      var pts = q.points === undefined || q.points === null || q.points === '' ? 1 : Number(q.points);
+      if (!(isFinite(pts) && pts > 0 && pts <= 100)) { warn('fixed', p + '.points', 'Question ' + label + ' has invalid "points"; using 1.'); pts = 1; }
+      var so = Object.assign({}, q); so.id = id; so.type = 'short'; so.stem = stem; so.options = []; so.modelAnswer = ma; so.rubric = rout; so.points = pts;
+      so.explanation = txt(q.explanation); delete so.prompt; delete so.shuffle; delete so.answer;
+      common(q, so, p);
+      var stids = strList(q.termIds).map(cleanId).filter(Boolean), skeep = [];
+      stids.forEach(function (tid) { if (itemIds[tid] === 'term') skeep.push(tid); else warn('note', p + '.termIds', 'Question ' + label + ' links to unknown term "' + tid + '"; link ignored.'); });
+      so.termIds = skeep;
+      itemIds[id] = 'q'; questions.push(so); return;
+    }
     if (!Array.isArray(q.options)) { warn('skipped', p, 'Question ' + label + ' has no "options" list; skipped.'); return; }
     var opts = [], qne = 0, qnc = 0;
     q.options.forEach(function (op, j) {
@@ -850,6 +913,7 @@ function validateDeck(raw) {
     noExplain += qne; if (qnc < opts.length) { conceptQs++; noConcept += qnc; }
     var o = Object.assign({}, q); o.id = id; o.type = type; o.stem = stem; o.options = opts;
     o.explanation = txt(q.explanation);
+    if (q.shuffle === false || q.shuffle === 'false') o.shuffle = false; else delete o.shuffle;   /* v5.6: "shuffle": false keeps the author's option order */
     common(q, o, p);
     var tids = strList(q.termIds).map(cleanId).filter(Boolean), keep = [];
     tids.forEach(function (tid) { if (itemIds[tid] === 'term') keep.push(tid); else warn('note', p + '.termIds', 'Question ' + label + ' links to unknown term "' + tid + '"; link ignored.'); });
@@ -872,32 +936,38 @@ var S = {
   deck: null, idx: null, report: null, reportDismissed: false,
   progress: null, prefs: {}, wc: null, staleWc: null,
   view: 'dashboard', session: null, results: null, scope: null,
-  editTab: 'terms', editSearch: '', importText: '', importStrategy: 'merge', importCheck: null,
+  editTab: 'terms', editSearch: '', importText: '', importShow: false, aiChange: '', importStrategy: 'merge', importCheck: null,
   browse: { q: '', type: 'all', group: 'chapter', sort: 'order', status: 'all', open: {} },
   focus: null, modalOnClose: null,
-  match: null,
+  match: null, exam: null,
   hero: { i: 0, flipped: false }   /* Home preview card: in memory only, never written to progress */
 };
 var PREF_DEFAULTS = { theme: 'auto', shuffle: true, size: 0, direction: 'term', feedback: 'immediate', typeAnswer: false, guessBtn: true,
   mastery: {}, perConcept: null, readings: true, focusGroup: 'chapter',   /* mastery: { deckId: 'concept' | 'question' } (device-local override) */
+  qOnly: {}, masteryN: {},   /* per deck id: qOnly { id: true } = progress counts questions only; masteryN { id: { c: 2-6 different questions per concept, q: 1-5 right in a row } } */
   syncSession: 'round', syncFooter: true };   /* sync during sessions: round | answer | off; sync status line at the bottom of every screen */
 function loadPrefs() {
   var p = store.getJSON(LS + 'prefs'); S.prefs = Object.assign({}, PREF_DEFAULTS, isObj(p) ? p : {});
   var m = {}; if (isObj(S.prefs.mastery)) Object.keys(S.prefs.mastery).forEach(function (k) { var v = S.prefs.mastery[k]; if (v === 'concept' || v === 'question') m[k] = v; });
   S.prefs.mastery = m;
+  var qo = {}; if (isObj(S.prefs.qOnly)) Object.keys(S.prefs.qOnly).forEach(function (k) { if (S.prefs.qOnly[k] === true) qo[k] = true; });
+  S.prefs.qOnly = qo;
+  var mn = {}; if (isObj(S.prefs.masteryN)) Object.keys(S.prefs.masteryN).forEach(function (k) { var v = S.prefs.masteryN[k]; if (!isObj(v)) return; var e = {}; if (isInt(v.c, 2, 6)) e.c = v.c; if (isInt(v.q, 1, 5)) e.q = v.q; if (e.c || e.q) mn[k] = e; });
+  S.prefs.masteryN = mn;
   if ([0, 1, 2, 3].indexOf(S.prefs.perConcept) < 0) S.prefs.perConcept = null;
   if (['chapter', 'objective', 'topic'].indexOf(S.prefs.focusGroup) < 0) S.prefs.focusGroup = 'chapter';
   S.prefs.readings = S.prefs.readings !== false;
   if (['round', 'answer', 'off'].indexOf(S.prefs.syncSession) < 0) S.prefs.syncSession = 'round';
   S.prefs.syncFooter = S.prefs.syncFooter !== false;
 }
+function isInt(v, lo, hi) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v >= lo && v <= hi; }
 function savePrefs() { store.setJSON(LS + 'prefs', S.prefs); }
 function applyTheme() { var t = S.prefs.theme; if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); else document.documentElement.removeAttribute('data-theme'); }
 
 /* ---------- progress ---------- */
 function progKey(id) { return LS + (id || S.deck.meta.id) + ':progress'; }
 function tsOf(v) { return typeof v === 'number' && isFinite(v) && v > 0 ? Math.floor(v) : 0; }   /* a timestamp in ms; anything else (missing, v1/v2 files) reads as 0 */
-function normItem(r) {
+function normItem(r, id) {
   r = isObj(r) ? r : {};
   var n = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0; };
   var o = Object.assign({}, r);
@@ -905,7 +975,7 @@ function normItem(r) {
   o.last = (r.last === 'right' || r.last === 'wrong' || r.last === 'soft') ? r.last : null;
   o.lastAt = n(r.lastAt); o.starred = r.starred === true;
   o.missed = typeof r.missed === 'boolean' ? r.missed : (o.last === 'wrong');   /* older records had no flag */
-  if (o.streak >= 2) o.missed = false;
+  if (o.streak >= needFor(id)) o.missed = false;
   o.soft = n(r.soft); o.lapses = n(r.lapses);
   /* v4 hist: recent answers, oldest first (r right, s soft, w wrong). Kept only when valid; never added, so v3 records stay byte-identical */
   if (typeof r.hist === 'string' && /^[rsw]+$/.test(r.hist) && o.seen > 0) o.hist = r.hist.slice(-HIST_MAX); else delete o.hist;
@@ -915,7 +985,7 @@ function normProgress(p) {
   p = isObj(p) ? p : {};
   var out = { schema: 1, items: {}, starredGroups: {}, sessions: [], groupStarAt: {}, resetAt: tsOf(p.resetAt) };
   if (isObj(p.items)) Object.keys(p.items).forEach(function (k) {
-    out.items[k] = normItem(p.items[k]);
+    out.items[k] = normItem(p.items[k], k);
     var sa = isObj(p.items[k]) ? tsOf(p.items[k].starAt) : 0;
     if (sa) out.items[k].starAt = sa; else delete out.items[k].starAt;   /* sync field: when this item's star last changed */
     var ia = isObj(p.items[k]) ? tsOf(p.items[k].importAt) : 0;
@@ -936,8 +1006,8 @@ function saveProgress() {
 function dayKey(t) { var d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 function deckSummary() {
   var d = S.deck, m, tot, last = 0, answers = 0, days = {};
-  if (masteryMode() === 'concept') { var u = conceptUnits(); m = unitCounts(u).mastered + counts(d.terms).mastered; tot = u.length + d.terms.length; }
-  else { var all = allItems(); m = counts(all).mastered; tot = all.length; }
+  if (masteryMode() === 'concept') { var u = conceptUnits(), tl = questionsOnly() ? [] : d.terms; m = unitCounts(u).mastered + counts(tl).mastered; tot = u.length + tl.length; }
+  else { var all = progItems(); m = counts(all).mastered; tot = all.length; }
   Object.keys(S.progress.items).forEach(function (k) { var r = S.progress.items[k]; answers += r.seen || 0; if (r.lastAt) { if (r.lastAt > last) last = r.lastAt; days[dayKey(r.lastAt)] = 1; } });
   S.progress.sessions.forEach(function (s) { if (tsOf(s.at)) days[dayKey(s.at)] = 1; });
   var streak = 0, dt = new Date(); dt.setHours(12, 0, 0, 0);   /* step by calendar day (noon), so daylight-saving changes never skip one */
@@ -951,7 +1021,7 @@ function statusOf(id) {
   var p = P(id);
   if (!p || !p.seen) return 'new';
   if (p.missed) return 'missed';
-  if (p.streak >= 2) return 'mastered';
+  if (p.streak >= needFor(id)) return 'mastered';
   return 'learning';
 }
 function isStruggling(id) { var p = P(id); return !!p && (p.wrong >= 4 || p.lapses >= 2); }
@@ -971,6 +1041,14 @@ function masteryMode() {
   if (o === 'concept' || o === 'question') return o;
   return S.deck.meta.mastery === 'concept' ? 'concept' : 'question';
 }
+/* v5.6: per-deck mastery numbers (device-local prefs) and "Progress counts" */
+function masteryNums() { var o = S.deck && S.prefs.masteryN && S.prefs.masteryN[S.deck.meta.id]; return isObj(o) ? o : {}; }
+function conceptNeed() { var n = masteryNums().c; return isInt(n, 2, 6) ? n : 3; }   /* different questions right, per concept */
+function questionNeed() { var n = masteryNums().q; return isInt(n, 1, 5) ? n : 2; }   /* right answers in a row, per question */
+function needFor(id) { return S.idx && S.idx.term && S.idx.term[id] ? 2 : questionNeed(); }   /* flashcards always use twice in a row */
+function rowPhrase(n) { return n === 1 ? 'once' : n === 2 ? 'twice in a row' : n + ' times in a row'; }
+function questionsOnly() { return !!(S.deck && S.prefs.qOnly && S.prefs.qOnly[S.deck.meta.id]); }
+function progItems() { return questionsOnly() ? S.deck.questions : allItems(); }   /* what progress, mastery, Focus and the sync numbers count */
 /* concept units (concept mode): one per objective with questions, one per question without a (valid) objective */
 function conceptUnits(qs) {
   var by = Object.create(null), tail = [], units = [];
@@ -980,7 +1058,7 @@ function conceptUnits(qs) {
   return units;
 }
 function unitInfo(u) {
-  var need = Math.min(3, u.qs.length), latest = null, proven = 0;
+  var need = Math.min(conceptNeed(), u.qs.length), latest = null, proven = 0;
   u.qs.forEach(function (q) { var p = P(q.id); if (!p || !p.seen) return; if (!latest || p.lastAt > latest.lastAt) latest = p; if (p.last === 'right') proven++; });
   var st = !latest ? 'new' : latest.last === 'wrong' ? 'missed' : proven >= need ? 'mastered' : 'learning';
   return { status: st, proven: proven, need: need };
@@ -1006,8 +1084,9 @@ function applyOutcome(id, outcome) {
   var h = recentOf(p);   /* history so far: a legacy record starts from its last answer; a stale one (a v3 device answered since) is repaired first */
   p.hist = (h + (outcome === 'wrong' ? 'w' : outcome === 'right' ? 'r' : 's')).slice(-HIST_MAX);
   p.seen++;
-  if (outcome === 'wrong') { if (p.streak >= 2 && !p.missed) p.lapses++; p.wrong++; p.streak = 0; p.missed = true; p.last = 'wrong'; }
-  else if (outcome === 'right') { p.right++; p.streak++; p.last = 'right'; if (p.streak >= 2) p.missed = false; }
+  var need = needFor(id);
+  if (outcome === 'wrong') { if (p.streak >= need && !p.missed) p.lapses++; p.wrong++; p.streak = 0; p.missed = true; p.last = 'wrong'; }
+  else if (outcome === 'right') { p.right++; p.streak++; p.last = 'right'; if (p.streak >= need) p.missed = false; }
   else { p.right++; p.soft++; p.last = 'soft'; }
   p.lastAt = Date.now();
   saveProgress();
@@ -1413,6 +1492,16 @@ function aiText(id) {
   L.push('');
   function keyPoints() { if (lo && lo.keyPoints && lo.keyPoints.length) { L.push('', 'Key points for this ' + lab('objective').toLowerCase() + ' (from my study set):'); lo.keyPoints.forEach(function (k) { L.push('- ' + plain(k)); }); } }
   var practice = 'Then give me one similar practice question, and don\'t show its answer until I reply.';
+  if (q && q.type === 'short') {
+    var shownS = !cur || cur.answered || cur.revealed;
+    L.push('Short-answer question:', plain(q.stem));
+    if (cur && cur.typed) L.push('', 'My answer: ' + cur.typed);
+    if (!shownS) { L.push('', 'I haven\'t checked this yet. Help me think it through without giving the full answer unless I ask.'); return L.join('\n'); }
+    if (q.modelAnswer) L.push('', 'Model answer from my study set: ' + plain(q.modelAnswer));
+    if ((q.rubric || []).length) { L.push('', 'Key points it should include:'); q.rubric.forEach(function (r) { L.push('- ' + plain(r)); }); }
+    L.push('', 'Tell me what my answer got right and what it missed, in simple terms. ' + practice);
+    return L.join('\n');
+  }
   if (q) {
     var order = cur && cur.order ? cur.order : q.options.map(function (o, i) { return i; });
     var shown = !cur || (cur.answered && !(s.mode === 'quiz' && s.feedback === 'end'));
@@ -1458,16 +1547,48 @@ function shareOut(title, text, url, what) {
   if (navigator.share) { navigator.share({ title: title, text: text, url: url }).then(closeModal, function () {}); return; }
   copyText(text + '\n' + url, what);
 }
-function deckShareUrl() { return location.href.split('#')[0].split('?')[0]; }
+function localEntry() { return S.localId ? (localRead().decks.filter(function (x) { return isObj(x) && x.id === S.localId; })[0] || null) : null; }
+function localFrom() { var e = localEntry(); return e && typeof e.from === 'string' && /^https?:\/\//i.test(e.from) ? e.from : ''; }
+function deckShareUrl() { return S.localId ? localFrom() : location.href.split('#')[0].split('?')[0]; }   /* a deck kept in this browser shares the link it came from */
 function shareDeck() {
   var title = plain(S.deck.meta.title);
+  if (S.localId && !localFrom()) {   /* made by them, kept in this browser: no link to send, so send the deck as a file */
+    openModal('Share “' + title + '”', '<p class="small" style="margin-top:0">This deck lives in this browser, so there is no link to send. Send it as a file: your friend opens the file and can study right away, free and with no account.</p><div class="opts">' +
+      '<div class="opt-wrap"><button type="button" class="opt" data-action="share-deck-file" id="share-file"><span class="opt-text"><strong>Send it as a file</strong><span class="help" style="display:block">Opens your share sheet with the deck as an HTML file. If this device can’t share files, it downloads the file so you can send it yourself.</span></span></button></div></div>',
+      '<button class="btn" data-action="modal-close">Close</button>');
+    return;
+  }
   openModal('Share “' + title + '”', '<p class="small" style="margin-top:0">Does your friend already use UnChalked? What you send is different.</p><div class="opts">' +
     '<div class="opt-wrap"><button type="button" class="opt" data-action="share-deck-user" id="share-user"><span class="opt-text"><strong>They already use UnChalked</strong><span class="help" style="display:block">Sends this deck’s link. They tap <em>Add a deck → From a link</em> in their launcher, and they’ll get your updates when you change the deck.</span></span></button></div>' +
     '<div class="opt-wrap"><button type="button" class="opt" data-action="share-deck-new" id="share-new"><span class="opt-text"><strong>They don’t use UnChalked yet</strong><span class="help" style="display:block">Sends a link that opens this deck right away, free and with no account. From there they can set up their own UnChalked to keep it and get your updates.</span></span></button></div></div>',
     '<button class="btn" data-action="modal-close">Close</button>');
 }
 function shareDeckUser() { var t = plain(S.deck.meta.title); shareOut(t, 'Here’s my UnChalked deck “' + t + '”. In your UnChalked launcher, tap Add a deck → From a link and paste this link:', deckShareUrl(), 'Message and link'); }
+function shareDeckFile() {
+  var t = plain(S.deck.meta.title), name = (slug(S.deck.meta.id) || 'unchalked') + '.html', html = buildHtml(S.deck), file = null;
+  try { file = new File([html], name, { type: 'text/html' }); } catch (e) { file = null; }
+  if (file && navigator.canShare && navigator.share) {
+    var ok = false; try { ok = navigator.canShare({ files: [file] }); } catch (e2) { ok = false; }
+    if (ok) { navigator.share({ files: [file], title: t, text: 'Here’s a study deck I made: “' + t + '”. Open the file to study it.' }).then(closeModal, function () {}); return; }
+  }
+  download(name, html, 'text/html'); closeModal();
+  toast('Downloaded ' + name + '. Send this file to your friend.');
+}
 function shareDeckNew() { var t = plain(S.deck.meta.title); shareOut(t, 'Here’s a study deck I made: “' + t + '”. Open this link to study it (flashcards, quizzes and readings). It’s free, no account needed, and works on your phone:', UPSTREAM_URL + 'setup.html?deck=' + encodeURIComponent(deckShareUrl()), 'Message and link'); }
+/* v5.6: a deck opened from a shared link (setup.html?deck=... saves it here and sends them to ?local=<id>&shared=1): explain once that it only lives in this browser */
+var SHARED_SEEN_KEY = 'unchalked:shared-seen:v1';
+function sharedSeen() { try { var x = JSON.parse(localStorage.getItem(SHARED_SEEN_KEY)); return isObj(x) ? x : {}; } catch (e) { return {}; } }
+function maybeSharedNote() {
+  var q = new URLSearchParams(location.search);
+  if (q.get('shared') !== '1') return;
+  try { q.delete('shared'); var qs = q.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } catch (e) {}
+  if (!S.deck || !S.localId) return;
+  var seen = sharedSeen(); if (seen[S.localId]) return;
+  seen[S.localId] = 1; try { localStorage.setItem(SHARED_SEEN_KEY, JSON.stringify(seen)); } catch (e2) {}
+  openModal('Saved on this device', '<p style="margin-top:0">This deck is saved only in this browser on this device. If you clear your browser data, it goes away.</p>' +
+    '<p class="small muted">To keep it safe, download it as a file (it works offline), or get your own UnChalked: it’s free, syncs your devices, and gets your friend’s updates.</p>',
+    '<button class="btn primary" data-action="modal-close" id="shared-keep" autofocus>Keep studying here</button><button class="btn" data-action="shared-download" id="shared-download">Download as a file</button><button class="btn" data-action="shared-own" id="shared-own">Get your own UnChalked</button>');
+}
 function shareApp() { shareOut('UnChalked', APP_SHARE_TEXT, UPSTREAM_URL + 'setup', 'Message and link'); }
 function readFileText(file, cb) { var r = new FileReader(); r.onload = function () { cb(String(r.result || '')); }; r.onerror = function () { toast('Could not read that file.'); }; r.readAsText(file); }
 
@@ -1570,9 +1691,10 @@ function render() {
   if (S.view === 'weak') S.view = 'focus';   /* v3 name */
   if (S.view === 'session' && !S.session) S.view = 'dashboard';
   if (S.view === 'match' && !S.match) S.view = 'dashboard';
+  if (S.view === 'exam' && !S.exam) S.view = 'dashboard';
   if (S.view !== 'report' && !S.deck) S.view = 'report';
   renderTop(); renderBanners();
-  document.body.classList.toggle('in-session', S.view === 'session');
+  document.body.classList.toggle('in-session', S.view === 'session' || (S.view === 'exam' && !!S.exam && !S.exam.done));
   renderFoot();
   var fn = VIEWS[S.view] || VIEWS.dashboard;
   $('#main').innerHTML = fn();
@@ -1658,26 +1780,27 @@ function tileHtml(o) {
     '<span class="tile-chip ' + o.chip + '">' + o.icon + '</span><span class="tile-name">' + o.name + '</span><span class="tile-sub">' + o.sub + '</span></button>';
 }
 VIEWS.dashboard = function () {
-  var d = S.deck, all = allItems(), c = counts(all);
-  var starredAll = all.filter(isStarred), starredN = starredAll.length, starredT = starredAll.filter(function (it) { return it.term != null; }).length, focusN = focusEntries().length, concept = masteryMode() === 'concept';
+  var d = S.deck, every = allItems(), all = progItems(), c = counts(all), qonly = questionsOnly();
+  var starredAll = every.filter(isStarred), starredN = starredAll.length, starredT = starredAll.filter(function (it) { return it.term != null; }).length, focusN = focusEntries().length, concept = masteryMode() === 'concept';
   var h = '<section class="card hero set-head"><div class="hero-head"><div style="min-width:0"><p class="eyebrow">' + esc(d.meta.course || 'Study deck') + '</p>' +
-    '<h1 id="view-title" tabindex="-1">' + fmt(d.meta.title) + '</h1><p class="muted small">' + plural(d.terms.length, 'term') + ' · ' + plural(d.questions.length, 'question') + (d.meta.updated ? ' · updated ' + esc(d.meta.updated) : '') + '</p>' + (/^https?:$/.test(location.protocol) && !S.localId ? '<button type="button" class="btn sm ghost share-deck" data-action="share-deck" id="btn-share-deck">↗ Share with friends</button>' : '') + '</div>' +
+    '<h1 id="view-title" tabindex="-1">' + fmt(d.meta.title) + '</h1><p class="muted small">' + plural(d.terms.length, 'term') + ' · ' + plural(d.questions.length, 'question') + (d.meta.updated ? ' · updated ' + esc(d.meta.updated) : '') + '</p>' + ((/^https?:$/.test(location.protocol) || S.localId) ? '<button type="button" class="btn sm ghost share-deck" data-action="share-deck" id="btn-share-deck">↗ Share with friends</button>' : '') + '</div>' +
     (d.meta.docUrl ? docLinkHtml(d.meta.docUrl, 'Study guide') : '') + '</div>';
-  if (!all.length) {
+  if (!every.length) {
     h += '<div class="empty"><p>This deck is empty.</p><div class="actions" style="justify-content:center"><button class="btn primary" data-action="nav" data-view="edit">Add terms and questions</button><button class="btn" data-action="goto-import">Import deck JSON</button></div></div></section>';
     return h;
   }
   if (concept) {   /* concept mode: the bar counts concepts (objectives with questions); flashcards get their own line */
-    var units = conceptUnits(), uc = unitCounts(units), tc = counts(d.terms);
+    var units = conceptUnits(), uc = unitCounts(units), tc = counts(d.terms);   /* Questions only: the flashcards line is hidden */
     h += '<p class="mastery-big" id="mastery-line">' + uc.mastered + ' of ' + units.length + ' ' + esc(labLow('objective', true)) + ' mastered</p>' + stackBar(uc) + legendHtml(uc);
-    if (d.terms.length) h += '<p class="small" id="terms-line" style="margin:12px 0 0">' + tc.mastered + ' of ' + d.terms.length + ' flashcards mastered</p>' + stackBar(tc).replace('class="sbar"', 'class="sbar thin"');
+    if (d.terms.length && !qonly) h += '<p class="small" id="terms-line" style="margin:12px 0 0">' + tc.mastered + ' of ' + d.terms.length + ' flashcards mastered</p>' + stackBar(tc).replace('class="sbar"', 'class="sbar thin"');
     h += syncLineHtml() + '</section>';
   } else h += '<p class="mastery-big">' + c.mastered + ' of ' + all.length + ' mastered</p>' + stackBar(c) + legendHtml(c) + syncLineHtml() + '</section>';
   h += '<div class="tiles">' +
     tileHtml({ action: 'open-scope', mode: 'cards', name: 'Flashcards', sub: plural(d.terms.length, 'term'), icon: ICON.cards, chip: 'chip-accent', off: !d.terms.length, offTitle: 'This deck has no terms' }) +
     tileHtml({ action: 'open-scope', mode: 'learn', name: 'Learn', sub: plural(d.questions.length, 'question') + ' · hints', icon: ICON.learn, chip: 'chip-ok', off: !d.questions.length, offTitle: 'This deck has no questions' }) +
     tileHtml({ action: 'open-scope', mode: 'quiz', name: 'Quiz', sub: plural(d.questions.length, 'question') + ' · no hints', icon: ICON.quiz, chip: 'chip-warn', off: !d.questions.length, offTitle: 'This deck has no questions' }) +
-    tileHtml({ action: 'review-missed', id: 'btn-review', name: 'Review missed (' + c.missed + ')', sub: c.missed ? 'Back until right twice' : 'Nothing missed', icon: ICON.review, chip: 'chip-bad', cls: c.missed ? 'has-missed' : '', off: !c.missed }) +
+    tileHtml({ action: 'open-exam', id: 'btn-exam', name: 'Practice test', sub: 'Timed · scored at the end', icon: ICON.exam, chip: 'chip-accent', off: !d.questions.length, offTitle: 'This deck has no questions' }) +
+    tileHtml({ action: 'review-missed', id: 'btn-review', name: 'Review missed (' + c.missed + ')', sub: c.missed ? 'Back until right ' + (questionNeed() === 1 ? 'once' : questionNeed() === 2 ? 'twice' : questionNeed() + ' in a row') : 'Nothing missed', icon: ICON.review, chip: 'chip-bad', cls: c.missed ? 'has-missed' : '', off: !c.missed }) +
     tileHtml({ action: 'open-scope', mode: 'match', name: 'Match', sub: 'Timed · not recorded', icon: ICON.match, chip: 'chip-accent', off: d.terms.length < 3, offTitle: 'Match needs at least 3 terms' }) +
     '</div>';
   h += '<div class="row" style="margin-top:12px">' +
@@ -1852,14 +1975,38 @@ function startSession(mode, items, o) {
   });
   S.session = { mode: mode, queue: queue, pos: 0, initial: list.length,
     label: o.label || '', feedback: o.feedback || 'immediate', direction: o.direction || 'term', typeAnswer: !!o.typeAnswer,
-    requeues: {}, first: {}, last: {}, slotLast: {}, round: 1, roundN: 0, roundLog: [], checkpoint: null, answers: [], logged: false, cur: null, startedAt: Date.now(),
+    sectioned: mode === 'learn' && !!o.byConcept, roundLo: null, requeues: {}, first: {}, last: {}, slotLast: {}, round: 1, roundN: 0, roundLog: [], checkpoint: null, answers: [], logged: false, cur: null, startedAt: Date.now(),
     concept: masteryMode() === 'concept', rollNow: 0, rollPop: 0, wrongLo: {}, nudged: {}, review: [] };
   prepCurrent();
   go('session');
   return true;
 }
+/* v5.6: a question keeps its option order when the author says so (shuffle: false), when an option points at other options
+   ("Both A and B", "A and C only", "Neither A nor B", "All of the above except C"), or when the feedback talks about answer letters.
+   Letters must stand alone and be capital A-F, so "A bond is..." never counts. */
+var RE_OPT_REF = [
+  /\b[Bb]oth\s+\(?[A-F]\b(?!['\u2019])/, /\b[Nn]either\s+\(?[A-F]\b(?!['\u2019])/, /\b[Ee]ither\s+\(?[A-F]\b(?!['\u2019])/,
+  /(?:^|[^A-Za-z0-9'\u2019])\(?[A-F]\)?\s*(?:,|&|\band\b|\bor\b|\bnor\b)\s*(?:(?:and|or)\s+)?\(?[A-F]\b(?!['\u2019])/,
+  /\b[Oo]nly\s+\(?[A-F]\)?\s*[.;)]?\s*$/, /(?:^|\s)\(?[A-F]\)?\s+only\s*[.;)]?\s*$/,
+  /\b(?:[Oo]ptions?|[Cc]hoices?|[Aa]nswers?|[Ss]tatements?|[Rr]esponses?)\s+\(?[A-F]\b(?!['\u2019])/,
+  /\b[Ee]xcept\s+(?:for\s+)?\(?[A-F]\b(?!['’])/
+];
+var RE_FB_REF = [
+  /\([A-F]\)/, /\b(?:[Oo]ptions?|[Cc]hoices?|[Aa]nswers?|[Ss]tatements?|[Rr]esponses?)\s+\(?[A-F]\b(?!['\u2019])/,
+  /\b[A-F]\s+(?:is|are|was|were)\s+(?:wrong|incorrect|right|correct|false|true|not)\b/, /\bUnlike\s+\(?[A-F]\)?\s*[,;:]/,
+  /\b[Bb]oth\s+\(?[A-F]\b(?!['\u2019])/, /\b[Nn]either\s+\(?[A-F]\b(?!['\u2019])/, /\b[Ee]xcept\s+(?:for\s+)?\(?[A-F]\b(?!['\u2019])/,
+  /(?:^|[^A-Za-z0-9'\u2019])[A-F]\s*(?:,|&|\band\b|\bor\b|\bnor\b)\s*[A-F]\s+(?:are|is|were|was)\b/
+];
+function anyRe(list, t) { t = String(t || ''); return list.some(function (re) { return re.test(t); }); }
+function shuffleBlocked(q) {
+  if (q.shuffle === false) return true;
+  if (q.options.some(function (o) { return anyRe(RE_OPT_REF, o.text); })) return true;
+  if (anyRe(RE_FB_REF, q.explanation)) return true;
+  return q.options.some(function (o) { return anyRe(RE_FB_REF, o.explain) || anyRe(RE_FB_REF, o.concept); });
+}
 function optionOrder(q) {
   var idx = q.options.map(function (_, i) { return i; }), tail = [], body = [];
+  if (shuffleBlocked(q)) return idx;
   idx.forEach(function (i) { (/\b(all|none) of (the )?(above|these|the above)\b/i.test(q.options[i].text) ? tail : body).push(i); });
   return shuffle(body).concat(tail);
 }
@@ -1974,28 +2121,34 @@ function byObjective(list) {
   return list.map(function (x, i) { var q = x.kind === 'q' && S.idx.q[x.id], lo = q && q.objective; return { x: x, k: lo && lo in ord ? ord[lo] : 1e9, i: i }; })
     .sort(function (a, b) { return a.k - b.k || a.i - b.i; }).map(function (e) { return e.x; });
 }
-var ROUND = 7;   /* answers per round: a checkpoint screen follows (every mode except Quiz, sessions longer than one round) */
+var ROUND = 7, LEARN_ROUND = 10;   /* answers per round: a checkpoint screen follows (every mode except Quiz, sessions longer than one round). Learn rounds are 10; Quiz syncs every 7 */
+function roundSize(s) { return s.mode === 'learn' ? LEARN_ROUND : ROUND; }
+function entryLo(e) { var q = e && e.kind === 'q' && S.idx.q[e.id]; return q ? q.objective || '' : ''; }
 function next() {
   var s = S.session; if (!s) return;
   var cur = s.cur;
   if (cur && cur.outcome && s.mode !== 'quiz') {
+    if (s.sectioned && s.roundLo == null && !cur.rq) s.roundLo = entryLo(cur);
     s.roundN++; s.roundLog.push({ id: cur.id, outcome: cur.outcome });
     if (cur.outcome !== 'right' || statusOf(cur.id) === 'missed') {
       var sk = cur.slot != null ? cur.slot : cur.id;   /* requeue cap per slot (12) */
       s.requeues[sk] = (s.requeues[sk] || 0) + 1;
-      if (s.requeues[sk] <= 12) { var nid = requeueId(s, cur); s.queue.splice(Math.min(s.queue.length, s.pos + 4), 0, { id: nid, kind: cur.kind, slot: cur.slot }); }
+      if (s.requeues[sk] <= 12) { var nid = requeueId(s, cur); s.queue.splice(Math.min(s.queue.length, s.pos + 4), 0, { id: nid, kind: cur.kind, slot: cur.slot, rq: true }); }
     }
   }
   s.pos++;
   prepCurrent();
   if (cur && cur.outcome && s.mode === 'quiz' && s.answers.length % ROUND === 0) sessionSync('round');   /* Quiz has no checkpoints: every 7 answers instead */
   if (!s.cur) { finishSession(); return; }
-  if (s.mode !== 'quiz' && s.initial > ROUND && s.roundN >= ROUND) {
+  var rs = roundSize(s), nx = s.queue[s.pos];
+  /* Learn in reading/concept order: a round also ends when one section's questions are done, so the next round never starts midway into another section */
+  var secEnd = s.sectioned && s.roundN > 0 && s.roundLo != null && nx && (nx.kind === 'read' || (!nx.rq && entryLo(nx) !== s.roundLo));
+  if (s.mode !== 'quiz' && s.initial > rs && (s.roundN >= rs || secEnd)) {
     var log = s.roundLog, miss = [];
     log.forEach(function (x) { if (x.outcome === 'wrong' && miss.indexOf(x.id) < 0) miss.push(x.id); });
     s.checkpoint = { round: s.round, right: log.filter(function (x) { return x.outcome === 'right'; }).length, soft: log.filter(function (x) { return x.outcome === 'soft'; }).length,
       wrong: log.filter(function (x) { return x.outcome === 'wrong'; }).length, missed: miss };
-    s.round++; s.roundN = 0; s.roundLog = [];
+    s.round++; s.roundN = 0; s.roundLog = []; s.roundLo = null;
     sessionSync('round');
   }
   S.focus = sessionFocus(); render();
@@ -2031,7 +2184,7 @@ function viewCheckpoint(s) {
   var list = cp.missed.map(function (id) {
     var it = itemById(id); if (!it) return '';
     var body = it.term != null ? '<strong>' + fmt(it.term) + '</strong> → ' + esc(short(it.definition, 120))
-      : esc(short(it.stem, 100)) + ' → <strong>' + esc(it.options.filter(function (o) { return o.correct; }).map(function (o) { return short(o.text, 60); }).join('; ')) + '</strong>';
+      : esc(short(it.stem, 100)) + ' → <strong>' + esc(it.type === 'short' ? short(it.modelAnswer || (it.rubric || []).join('; '), 80) : it.options.filter(function (o) { return o.correct; }).map(function (o) { return short(o.text, 60); }).join('; ')) + '</strong>';
     return '<li><div class="el-main">' + body + '</div>' + itemDocLink(it) + '</li>';
   }).join('');
   return '<section class="card" id="checkpoint"><p class="eyebrow">' + esc(MODE_NAME[s.mode]) + (s.label ? ' · ' + esc(s.label) : '') + '</p><h1 id="view-title" tabindex="-1">Round ' + cp.round + ' done</h1>' +
@@ -2145,8 +2298,46 @@ function barVerdict(ok, cur) {
   var t = !ok ? '✗ Not quite' : cur.outcome === 'soft' ? '✓ Correct · ' + (cur.hint ? 'not counted (hint)' : 'marked as guess') : '✓ Correct';
   return '<span class="bar-verdict ' + (!ok ? 'bad-t' : cur.outcome === 'soft' ? 'warn-t' : 'ok-t') + '" id="bar-verdict" aria-hidden="true">' + t + '</span>';
 }
+/* v5.6 short-answer question in Learn / Quiz / Practice: write an answer, reveal the model answer and rubric, then mark yourself */
+function rubricHtml(q) {
+  return (q.rubric || []).length ? '<p class="small" style="margin:10px 0 4px"><strong>Key points to include</strong></p><ul class="rubric-list">' + q.rubric.map(function (r) { return '<li>' + fmt(r) + '</li>'; }).join('') + '</ul>' : '';
+}
+function viewShort(s, cur, q) {
+  var ans = cur.answered, rev = cur.revealed || ans;
+  var h = metaRow(q) + '<div class="stem" id="q-stem">' + fmt(q.stem) + '</div>';
+  h += '<p class="small" style="margin:-6px 0 10px"><span class="badge">Short answer</span> ' + (q.points > 1 ? q.points + ' points. ' : '') + 'Write your answer, then compare it with the model answer and mark yourself.</p>';
+  h += '<label class="f" for="short-input">Your answer</label><textarea id="short-input" rows="5" data-input="short-text" style="width:100%"' + (ans ? ' readonly' : '') + '>' + esc(cur.typed || '') + '</textarea>';
+  if (!rev) {
+    h += '<div class="actionbar"><button class="btn primary" data-action="short-reveal" id="btn-reveal">Show model answer</button><span class="spacer"></span></div>';
+    return h;
+  }
+  h += '<div class="explain-box" id="short-model" tabindex="-1"><strong>Model answer</strong><div>' + fmt(q.modelAnswer || 'Compare your answer with the key points below.') + '</div>' + rubricHtml(q) + '</div>';
+  if (!ans) {
+    h += '<div class="result-box" id="short-mark" role="group" aria-label="Mark your answer"><p class="big">How did you do?</p><div class="row">' +
+      '<button class="btn" data-action="short-mark" data-g="right" id="btn-mark-right">Got it</button><button class="btn" data-action="short-mark" data-g="soft" id="btn-mark-soft">Partly (not counted)</button><button class="btn" data-action="short-mark" data-g="wrong" id="btn-mark-wrong">Missed it</button></div></div>';
+    return h;
+  }
+  var ok = cur.outcome !== 'wrong', soft = cur.outcome === 'soft';
+  h += '<div class="result-box ' + (ok ? (soft ? 'soft' : 'ok') : 'bad') + '" id="q-result" role="status"><p class="big ' + (ok ? (soft ? 'warn-t' : 'ok-t') : 'bad-t') + '">' + (ok ? (soft ? '~ Partly: not counted toward mastery' : '✓ Marked as correct') : '✗ Marked as missed') + '</p>';
+  if (q.explanation) h += '<div class="explain-box">' + fmt(q.explanation) + '</div>';
+  var rel = (q.termIds || []).filter(function (t) { return S.idx.term[t]; }), dl = itemDocLink(q), rb = readBtn(q, 'btn-read');
+  if (rel.length || dl || rb) h += '<div class="related">' + (rel.length ? '<span class="muted">Related:</span>' + rel.map(function (t) { return '<button class="chip-btn" data-action="show-term" data-id="' + esc(t) + '">' + esc(short(S.idx.term[t].term, 40)) + '</button>'; }).join('') : '') + '<span class="spacer"></span>' + dl + rb + '</div>';
+  h += '</div><div class="actionbar"><span class="bar-verdict ' + (ok ? (soft ? 'warn-t' : 'ok-t') : 'bad-t') + '" id="bar-verdict" aria-hidden="true">' + (ok ? (soft ? '~ Partly' : '✓ Got it') : '✗ Missed') + '</span><span class="spacer"></span><button class="btn primary" data-action="next" id="btn-next">' + (s.pos + 1 >= s.queue.length ? 'Finish →' : 'Continue →') + '</button></div>';
+  return h;
+}
+function markShort(g) {
+  var s = S.session, cur = s && s.cur; if (!cur || cur.kind !== 'q' || cur.answered) return;
+  var q = S.idx.q[cur.id]; if (!q || q.type !== 'short') return;
+  cur.answered = true; cur.revealed = true;
+  setOutcome(g === 'right' ? 'right' : g === 'soft' ? 'soft' : 'wrong');
+  cur.entry.typed = cur.typed || '';
+  if (s.mode === 'quiz' && s.feedback === 'end') { next(); return; }
+  S.focus = '#btn-next'; render();
+  announce(g === 'right' ? 'Marked as correct.' : g === 'soft' ? 'Marked as partly right, not counted.' : 'Marked as missed.');
+}
 function viewQuestion(s, cur) {
   var q = S.idx.q[cur.id], multi = q.type === 'multi', ans = cur.answered;
+  if (q.type === 'short') return viewShort(s, cur, q);
   var teach = s.mode === 'learn' || s.mode === 'review' || s.mode === 'mixed';
   var canHint = teach && hasConcepts(q);
   var showConcepts = (canHint && cur.hint) || (ans && hasConcepts(q));
@@ -2265,6 +2456,8 @@ function resultRow(s, id, soft) {
   var how = it.term != null ? (ent && ent.hint ? 'used hint' : 'marked as shaky') : (ent && ent.hint ? 'used hint' : 'marked as guess');
   var tail = '<div class="row">' + itemDocLink(it) + readBtn(it) + '</div>';
   if (it.term != null) return '<div class="miss-item"><p><span class="badge">Term</span> <strong>' + fmt(it.term) + '</strong></p>' + (soft ? '<p class="small"><span class="ok-t">✓ Your answer (' + how + ')</span></p>' : '') + '<p>' + fmt(it.definition) + '</p>' + tail + '</div>';
+  if (it.type === 'short') return '<div class="miss-item"><p><span class="badge">Short answer</span> <strong>' + fmt(it.stem) + '</strong></p>' + (ent && ent.typed ? '<p class="small"><span class="muted">Your answer:</span> ' + esc(ent.typed) + '</p>' : '') +
+    '<p class="small"><span class="ok-t">Model answer:</span> ' + fmt(it.modelAnswer || '') + '</p>' + rubricHtml(it) + (it.explanation ? '<p class="small">' + fmt(it.explanation) + '</p>' : '') + tail + '</div>';
   var correct = it.options.filter(function (o) { return o.correct; });
   return '<div class="miss-item"><p><span class="badge">' + (it.type === 'multi' ? 'Select all' : 'Question') + '</span> <strong>' + fmt(it.stem) + '</strong></p>' +
     (soft ? '<p class="small"><span class="ok-t">✓ Your answer (' + how + '):</span> ' + optLines(it, correct) + '</p>'
@@ -2304,9 +2497,9 @@ function breakdownTable(ids, s, keyFn, nameFn, label) {
   }).join('') + '</tbody></table>';
 }
 function startReviewMissed() {
-  var items = allItems().filter(function (it) { return statusOf(it.id) === 'missed'; });
+  var items = progItems().filter(function (it) { return statusOf(it.id) === 'missed'; });
   if (!items.length) { toast('Nothing is in the missed pool right now. Nice.'); return; }
-  startSession('review', items.map(function (it) { return { id: it.id, kind: it.term != null ? 'term' : 'q' }; }), { label: 'answer each right twice in a row' });
+  startSession('review', items.map(function (it) { return { id: it.id, kind: it.term != null ? 'term' : 'q' }; }), { label: 'answer each right ' + rowPhrase(questionNeed()) });
 }
 function startMixed(items, label, keepOrder) {
   if (!items.length) { toast('Nothing to study there.'); return; }
@@ -2401,11 +2594,196 @@ VIEWS.match = function () {
     }).join('') + '</div>';
 };
 
+/* =====================================================================
+   Practice test (v5.6): timed, no feedback until the end, flag questions and jump between them, auto-submit at time up.
+   Not recorded in mastery. Multiple choice is scored at once; short answers wait for the student (model answers) or "Grade with AI".
+   ===================================================================== */
+var EXAM_ASK = 'I\'ll paste my UnChalked practice test results next. Grade them.';
+function fmtClock(sec) { sec = Math.max(0, Math.floor(sec)); var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), r = sec % 60; return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (r < 10 ? '0' : '') + r; }
+function examDefaults() {
+  var qs = S.deck.questions, n = qs.length, ex = (S.deck.meta && S.deck.meta.exam) || {};
+  var count = Math.min(n, ex.questions || Math.min(20, n));
+  return { n: n, nShort: qs.filter(function (q) { return q.type === 'short'; }).length, count: count, minutes: ex.minutes || Math.max(5, Math.round(count * 1.5)), fromDeck: !!(ex.questions || ex.minutes) };
+}
+function openExamSetup() {
+  var d = examDefaults(); if (!d.n) { toast('This deck has no questions.'); return; }
+  var body = '<form id="exam-form" data-submit="exam-start" novalidate><p class="small muted" style="margin-top:0">A timed test with no feedback until you submit. You can flag questions and jump between them. It is not recorded in your mastery numbers.' + (d.fromDeck ? ' The starting numbers come from this deck.' : '') + '</p>' +
+    field('exam-n', 'Number of questions', String(d.count), { type: 'number', help: 'Up to ' + d.n + '.' }) +
+    field('exam-min', 'Time limit (minutes)', String(d.minutes), { type: 'number', help: 'From 1 to 600.' }) +
+    (d.nShort ? '<label class="chk" style="margin-top:10px"><input type="checkbox" id="exam-short" name="exam-short" checked> Include short-answer questions (' + d.nShort + ')</label>' : '') +
+    '<div class="form-errors" id="form-errors" role="alert"></div></form>';
+  openModal('Practice test', body, '<button class="btn" data-action="modal-close">Cancel</button><button class="btn primary" type="submit" form="exam-form" id="exam-go">Start test</button>');
+}
+function submitExamSetup(f) {
+  var n = Number(f.querySelector('[name="exam-n"]').value), mins = Number(f.querySelector('[name="exam-min"]').value), sh = f.querySelector('[name="exam-short"]'), errs = [];
+  var d = examDefaults();
+  if (!isInt(n, 1, d.n)) errs.push('Number of questions must be a whole number from 1 to ' + d.n + '.');
+  if (!isInt(mins, 1, 600)) errs.push('Time limit must be a whole number of minutes from 1 to 600.');
+  if (errs.length) { $('#form-errors').textContent = errs.join(' '); return; }
+  closeModal();
+  startExam(n, mins, sh ? sh.checked : true);
+}
+function startExam(count, minutes, withShort) {
+  if (S.exam && S.exam.timer) clearInterval(S.exam.timer);
+  if (S.session && S.session.answers.length && !S.session.logged) logSession(S.session);
+  S.session = null;
+  var pool = S.deck.questions.filter(function (q) { return withShort !== false || q.type !== 'short'; });
+  if (!pool.length) { toast('No questions to use for a test.'); return false; }
+  var ids = shuffle(pool.map(function (q) { return q.id; })).slice(0, Math.max(1, Math.min(count, pool.length)));
+  var now = Date.now(), ans = {}, order = {};
+  ids.forEach(function (id) { ans[id] = { sel: [], text: '' }; order[id] = optionOrder(S.idx.q[id]); });
+  S.exam = { ids: ids, ans: ans, order: order, flags: {}, pos: 0, minutes: minutes, startedAt: now, endAt: now + minutes * 60000, done: false, auto: false, warned: {}, usedSec: 0, res: null, timer: setInterval(examTick, 1000) };
+  go('exam');
+  return true;
+}
+function examLeft(x) { return Math.ceil((x.endAt - Date.now()) / 1000); }
+function examTick() {
+  var x = S.exam; if (!x || x.done) { if (x && x.timer) { clearInterval(x.timer); x.timer = null; } return; }
+  var left = examLeft(x), el = $('#exam-timer'), total = x.minutes * 60;
+  if (el) { el.textContent = fmtClock(left); el.classList.toggle('low', left <= 60); }
+  if (left <= 60 && !x.warned[1]) { x.warned[1] = x.warned[5] = true; if (total > 60) { announce('1 minute left.'); toast('1 minute left.'); } }
+  else if (left <= 300 && !x.warned[5]) { x.warned[5] = true; if (total > 300) { announce('5 minutes left.'); toast('5 minutes left.'); } }
+  if (left <= 0) finishExam(true);
+}
+function examAnswered(x, id) { var a = x.ans[id]; return !!(a && (a.sel.length || (a.text || '').trim())); }
+function examCorrect(q, sel) {
+  var c = q.options.map(function (o, i) { return o.correct ? i : -1; }).filter(function (i) { return i >= 0; }), s = sel.slice().sort(function (a, b) { return a - b; });
+  return s.length === c.length && s.every(function (v, i) { return v === c[i]; });
+}
+function examScore(x) {
+  var r = { mcq: 0, right: 0, short: 0, unanswered: 0, wrong: [], pct: 0 };
+  x.ids.forEach(function (id) {
+    var q = S.idx.q[id], answered = examAnswered(x, id);
+    if (!answered) r.unanswered++;
+    if (q.type === 'short') { r.short++; return; }
+    r.mcq++;
+    if (answered && examCorrect(q, x.ans[id].sel)) r.right++; else r.wrong.push(id);
+  });
+  r.pct = pct(r.right, r.mcq);
+  return r;
+}
+function finishExam(auto) {
+  var x = S.exam; if (!x || x.done) return;
+  if (x.timer) { clearInterval(x.timer); x.timer = null; }
+  closeModal();
+  x.done = true; x.auto = !!auto;
+  x.usedSec = Math.max(0, Math.min(x.minutes * 60, Math.round((Math.min(Date.now(), x.endAt) - x.startedAt) / 1000)));
+  x.res = examScore(x);
+  go('exam');
+  announce(auto ? 'Time is up. Your test was submitted.' : 'Test submitted.');
+}
+function examSubmit() {
+  var x = S.exam; if (!x || x.done) return;
+  var un = x.ids.filter(function (i) { return !examAnswered(x, i); }).length, fl = x.ids.filter(function (i) { return x.flags[i]; }).length;
+  confirmBox('Submit the test?', (un ? plural(un, 'question') + ' unanswered' : 'Every question has an answer') + (fl ? ' and ' + plural(fl, 'question') + ' flagged' : '') + '. After you submit you can\'t change your answers.', 'Submit test', function () { finishExam(false); });
+}
+function examQuit() {
+  confirmBox('Quit the test?', 'Your answers will be lost and nothing is recorded.', 'Quit test', function () { var x = S.exam; if (x && x.timer) clearInterval(x.timer); S.exam = null; go('dashboard'); }, true);
+}
+function examGo(i) { var x = S.exam; if (!x || x.done) return; x.pos = Math.max(0, Math.min(x.ids.length - 1, i)); S.focus = '#exam-stem'; render(); window.scrollTo(0, 0); }
+function examPick(oi) {
+  var x = S.exam; if (!x || x.done) return;
+  var id = x.ids[x.pos], q = S.idx.q[id], a = x.ans[id];
+  if (q.type === 'multi') { var at = a.sel.indexOf(oi); if (at >= 0) a.sel.splice(at, 1); else a.sel.push(oi); } else a.sel = [oi];
+  S.focus = '#exam-opt-' + x.order[id].indexOf(oi); render();
+}
+function examNavHtml(x) {
+  return '<div class="exam-nav" role="group" aria-label="Jump to a question">' + x.ids.map(function (id, i) {
+    var an = examAnswered(x, id), fl = !!x.flags[id], cur = i === x.pos;
+    return '<button type="button" class="' + (an ? 'ans ' : '') + (fl ? 'flag ' : '') + (cur ? 'cur' : '') + '" data-action="exam-jump" data-i="' + i + '"' + (cur ? ' aria-current="true"' : '') +
+      ' aria-label="Question ' + (i + 1) + (an ? ', answered' : ', not answered') + (fl ? ', flagged' : '') + '">' + (i + 1) + (fl ? '<span aria-hidden="true" class="fl">⚑</span>' : '') + '</button>';
+  }).join('') + '</div>';
+}
+function examQuestionView(x) {
+  var id = x.ids[x.pos], q = S.idx.q[id], a = x.ans[id], multi = q.type === 'multi', isShort = q.type === 'short', left = examLeft(x), last = x.pos === x.ids.length - 1;
+  var nAns = x.ids.filter(function (i) { return examAnswered(x, i); }).length;
+  var h = '<div class="sess-head"><button class="btn sm ghost" data-action="exam-quit" id="exam-quit" title="Leave without submitting">✕ Quit</button>' +
+    '<span class="match-time exam-time' + (left <= 60 ? ' low' : '') + '" id="exam-timer" role="timer" aria-label="Time left">' + fmtClock(left) + '</span>' +
+    '<button class="btn sm primary" data-action="exam-submit" id="exam-submit">Submit test</button></div>' +
+    '<div class="exam-count small muted" id="exam-count">Practice test · question ' + (x.pos + 1) + ' of ' + x.ids.length + ' · ' + nAns + ' answered</div>' +
+    '<h1 class="sr-only" id="view-title" tabindex="-1">Practice test</h1>' + examNavHtml(x);
+  h += '<div class="q-meta"><span title="' + esc(lab('chapter')) + '">' + esc(plain(chTitle(q.chapter))) + '</span><span class="spacer"></span>' +
+    '<button type="button" class="btn sm ghost" id="exam-flag" data-action="exam-flag" aria-pressed="' + !!x.flags[id] + '">⚑ ' + (x.flags[id] ? 'Flagged' : 'Flag for review') + '</button></div>';
+  h += '<div class="stem" id="exam-stem" tabindex="-1">' + fmt(q.stem) + '</div>';
+  if (isShort) {
+    h += '<p class="small" style="margin:-6px 0 10px"><span class="badge">Short answer</span> ' + (q.points > 1 ? q.points + ' points. ' : '') + 'Graded after the test.</p>' +
+      '<label class="f" for="exam-text">Your answer</label><textarea id="exam-text" rows="7" data-input="exam-text" style="width:100%">' + esc(a.text) + '</textarea>';
+  } else {
+    if (multi) h += '<p class="small" style="margin:-6px 0 10px"><strong>Select all that apply.</strong></p>';
+    h += '<div class="opts" role="' + (multi ? 'group' : 'radiogroup') + '" aria-labelledby="exam-stem">' + x.order[id].map(function (oi, k) {
+      var sel = a.sel.indexOf(oi) >= 0;
+      return '<div class="opt-wrap' + (sel ? ' sel' : '') + '"><button class="opt" role="' + (multi ? 'checkbox' : 'radio') + '" aria-checked="' + sel + '" data-action="exam-opt" data-oi="' + oi + '" id="exam-opt-' + k + '"><span class="opt-key" aria-hidden="true">' + (k < 9 ? k + 1 : '') + '</span><span class="opt-text">' + fmt(q.options[oi].text) + '</span></button></div>';
+    }).join('') + '</div>';
+    if (a.sel.length) h += '<p style="margin:8px 0 0"><button type="button" class="btn sm ghost" data-action="exam-clear" id="exam-clear">Clear my answer</button></p>';
+  }
+  h += '<div class="actionbar"><button class="btn" data-action="exam-prev" id="exam-prev"' + (x.pos === 0 ? ' disabled' : '') + '>← Previous</button><span class="spacer"></span>' +
+    (last ? '<button class="btn primary" data-action="exam-submit">Submit test</button>' : '<button class="btn primary" data-action="exam-next" id="exam-next">Next →</button>') + '</div>';
+  return h;
+}
+function examUrl(base) { return base + encodeURIComponent(EXAM_ASK); }
+function examTopic(q) { var lo = q.objective && S.idx.obj[q.objective]; return plain(chTitle(q.chapter)) + (lo ? ' / ' + short(plain(lo.text), 60) : ''); }
+function examChosen(q, sel) { return sel.length ? sel.slice().sort(function (a, b) { return a - b; }).map(function (i) { return plain(q.options[i].text); }).join('; ') : 'no answer'; }
+function examCorrectText(q) { return q.options.filter(function (o) { return o.correct; }).map(function (o) { return plain(o.text); }).join('; '); }
+function examAiText() {
+  var x = S.exam, r = x.res, m = S.deck.meta || {}, course = plain(m.course), title = plain(m.title);
+  var L = ['Please grade my practice test from my UnChalked study deck' + (title ? ' "' + title + '"' : '') + (course ? ' (' + course + ')' : '') + '.', '',
+    'What I need:',
+    '1. For each short-answer question, grade my answer against its rubric. Give points out of the maximum, say which key points I covered and which I missed, and show a better answer.',
+    '2. Look at my multiple-choice results and give overall feedback: which topics are weak and what I should study next.',
+    '3. Be encouraging but honest, and keep it concise.', ''];
+  L.push('MULTIPLE-CHOICE RESULTS: ' + r.right + ' of ' + r.mcq + ' correct (' + r.pct + '%).');
+  if (r.wrong.length) {
+    L.push('Questions I got wrong or left blank:');
+    r.wrong.forEach(function (id) { var q = S.idx.q[id]; L.push('- Q' + (x.ids.indexOf(id) + 1) + ' [' + examTopic(q) + '] ' + plain(q.stem) + ' | My answer: ' + examChosen(q, x.ans[id].sel) + ' | Correct answer: ' + examCorrectText(q)); });
+    var by = {}, ord = []; x.ids.forEach(function (id) { var q = S.idx.q[id]; if (q.type === 'short') return; var k = plain(chTitle(q.chapter)); if (!by[k]) { by[k] = { n: 0, w: 0 }; ord.push(k); } by[k].n++; if (r.wrong.indexOf(id) >= 0) by[k].w++; });
+    var weak = ord.filter(function (k) { return by[k].w; }).map(function (k) { return k + ' (' + by[k].w + ' of ' + by[k].n + ' wrong)'; });
+    if (weak.length) L.push('Topics with misses: ' + weak.join('; ') + '.');
+  } else if (r.mcq) L.push('I got every multiple-choice question right.');
+  var shorts = x.ids.filter(function (id) { return S.idx.q[id].type === 'short'; });
+  if (shorts.length) {
+    L.push('', 'SHORT-ANSWER QUESTIONS (' + shorts.length + ')');
+    shorts.forEach(function (id) {
+      var q = S.idx.q[id], a = x.ans[id];
+      L.push('', 'Q' + (x.ids.indexOf(id) + 1) + ' [' + examTopic(q) + '] (' + plural(q.points || 1, 'point') + '): ' + plain(q.stem));
+      if ((q.rubric || []).length) { L.push('Rubric:'); q.rubric.forEach(function (k) { L.push('- ' + plain(k)); }); }
+      if (q.modelAnswer) L.push('Model answer: ' + plain(q.modelAnswer));
+      L.push('My answer: ' + ((a.text || '').trim() || '(no answer)'));
+    });
+  } else L.push('', 'There were no short-answer questions in this test.');
+  return L.join('\n');
+}
+function examResultsView(x) {
+  var r = x.res;
+  var h = '<section class="card" id="exam-results"><p class="eyebrow">Practice test</p><h1 id="view-title" tabindex="-1">' + (x.auto ? 'Time is up' : 'Test results') + '</h1>' + (x.auto ? '<p class="muted">Your test was submitted automatically.</p>' : '');
+  h += r.mcq ? '<p class="score-big" id="exam-score">' + r.right + ' / ' + r.mcq + ' <span class="muted" style="font-size:1.1rem">(' + r.pct + '%)</span></p><p class="muted" style="margin-top:0">Multiple choice, scored now.</p>' : '<p class="score-big" id="exam-score">No multiple-choice questions</p>';
+  h += '<p class="small" id="exam-meta">Time used: ' + fmtClock(x.usedSec) + ' of ' + fmtClock(x.minutes * 60) + ' · ' + plural(r.unanswered, 'question') + ' left unanswered' + (r.short ? ' · ' + plural(r.short, 'short-answer question') + ' not scored here' : '') + '.</p>';
+  h += '<div class="actions">' + (r.wrong.length ? '<button class="btn primary" data-action="exam-retry" id="exam-retry">Practice the ' + plural(r.wrong.length, 'miss', 'misses') + '</button>' : '') +
+    '<button class="btn" data-action="exam-new" id="exam-new">New practice test</button><button class="btn" data-action="nav" data-view="dashboard">Back to Home</button></div></section>';
+  h += '<section class="card" id="exam-ai" style="margin-top:12px"><h2>Grade with AI</h2><p class="small">An AI can grade your short answers against each rubric and tell you which topics to work on. The full results are too long for a link, so each button copies them to your clipboard: paste them into the chat once it opens.</p>' +
+    '<div class="actions"><button class="btn primary" data-action="exam-ai-copy" id="exam-ai-copy">' + ICON.copy + 'Grade with AI</button>' +
+    '<a class="btn" id="exam-ai-claude" data-action="exam-ai-open" href="' + esc(examUrl('https://claude.ai/new?q=')) + '" target="_blank" rel="noopener">Open in Claude</a>' +
+    '<a class="btn" id="exam-ai-chatgpt" data-action="exam-ai-open" href="' + esc(examUrl('https://chatgpt.com/?q=')) + '" target="_blank" rel="noopener">Open in ChatGPT</a></div></section>';
+  h += '<div class="section-title"><h2>Review (' + x.ids.length + ')</h2></div><div class="card" id="exam-review">' + x.ids.map(function (id, i) {
+    var q = S.idx.q[id], a = x.ans[id], an = examAnswered(x, id), fl = x.flags[id] ? ' <span title="Flagged" class="warn-t">⚑ flagged</span>' : '';
+    if (q.type === 'short') {
+      return '<div class="miss-item" data-id="' + esc(id) + '"><p><span class="badge">Q' + (i + 1) + ' · Short answer</span>' + fl + ' <strong>' + fmt(q.stem) + '</strong></p>' +
+        '<p class="small"><span class="muted">Your answer:</span> ' + (an ? '<span style="white-space:pre-wrap">' + esc(a.text) + '</span>' : '(no answer)') + '</p>' +
+        '<p class="small"><span class="ok-t">Model answer:</span> ' + fmt(q.modelAnswer || '') + '</p>' + rubricHtml(q) + (q.explanation ? '<p class="small">' + fmt(q.explanation) + '</p>' : '') + '</div>';
+    }
+    var ok = an && examCorrect(q, a.sel), correct = q.options.filter(function (o) { return o.correct; });
+    return '<div class="miss-item" data-id="' + esc(id) + '"><p><span class="badge">Q' + (i + 1) + '</span> <span class="' + (ok ? 'ok-t' : 'bad-t') + '">' + (ok ? '✓ Correct' : an ? '✗ Wrong' : '✗ Unanswered') + '</span>' + fl + ' <strong>' + fmt(q.stem) + '</strong></p>' +
+      (ok ? '' : '<p class="small"><span class="bad-t">Your answer:</span> ' + (a.sel.length ? optLines(q, a.sel.slice().sort(function (p, z) { return p - z; }).map(function (k) { return q.options[k]; })) : '(none)') + '</p>') +
+      '<p class="small"><span class="ok-t">Correct:</span> ' + optLines(q, correct) + '</p>' + (q.explanation ? '<p class="small">' + fmt(q.explanation) + '</p>' : '') + '</div>';
+  }).join('') + '</div>';
+  return h;
+}
+VIEWS.exam = function () { var x = S.exam; if (!x) return ''; return x.done ? examResultsView(x) : examQuestionView(x); };
+
 /* ---------- focus (v4; replaces Weak areas) ----------
    What to study next: missed, then unsure (latest answer a guess / hint / shaky), then still learning.
    Accuracy windows use the last RECENT answers per item, a soft answer counting half. Nothing here is stored. */
 function focusPrio(id) { var st = statusOf(id); if (st === 'missed') return 0; if (isUnsure(id)) return 1; return st === 'learning' ? 2 : -1; }
-function focusEntries() { return allItems().filter(function (it) { return focusPrio(it.id) >= 0; }); }
+function focusEntries() { return progItems().filter(function (it) { return focusPrio(it.id) >= 0; }); }
 function focusSort(items) {
   var pos = Object.create(null); allItems().forEach(function (it, i) { pos[it.id] = i; });
   var acc = function (it) { var a = itemRecentAcc(it.id); return a == null ? 1 : a; }, at = function (it) { var p = P(it.id); return p ? p.lastAt || 0 : 0; };
@@ -2437,7 +2815,7 @@ function focusGroups(dim) {
   var get = function (key) { if (!map[key]) { map[key] = { key: key, items: [], members: [] }; list.push(map[key]); } return map[key]; };
   var fe = focusEntries(), inFocus = Object.create(null);
   fe.forEach(function (it) { inFocus[it.id] = 1; focusKeys(it, dim).forEach(function (k) { get(k).items.push(it); }); });
-  allItems().forEach(function (it) { focusKeys(it, dim).forEach(function (k) { if (map[k]) map[k].members.push(it); }); });
+  progItems().forEach(function (it) { focusKeys(it, dim).forEach(function (k) { if (map[k]) map[k].members.push(it); }); });
   list.forEach(function (g) {
     g.items = focusSort(g.items); g.name = focusGroupName(g.key); g.rank = rank(g.key);
     g.missed = g.items.filter(function (it) { return focusPrio(it.id) === 0; }).length;
@@ -2505,6 +2883,7 @@ function browseFiltered() {
     if (!q) return true;
     var hay = [it.id, it.term, it.definition, it.stem, it.explanation, it.hint].concat(it.topics || [], it.aliases || []);
     (it.options || []).forEach(function (o) { hay.push(o.text, o.explain, o.concept); });
+    if (it.type === 'short') hay.push(it.modelAnswer, (it.rubric || []).join(' '));
     return hay.join(' \n ').toLowerCase().indexOf(q) >= 0;
   });
 }
@@ -2554,13 +2933,14 @@ function groupHtml(key, items) {
 function itemRow(it, gkey) {
   var isT = it.term != null, uid = 'it-' + esc(gkey).replace(/[^\w-]/g, '_') + '-' + esc(it.id).replace(/[^\w-]/g, '_'), open = !!S.browse.open[it.id];
   var h = '<div class="item" data-id="' + esc(it.id) + '"><div class="item-top"><button class="item-main' + (isT ? ' has-def' : '') + '" data-action="toggle-item" data-id="' + esc(it.id) + '" aria-expanded="' + open + '" aria-controls="' + uid + '">' +
-    '<span class="badge">' + (isT ? 'Term' : (it.type === 'multi' ? 'Multi' : 'MCQ')) + '</span><span class="item-title">' + fmt(isT ? it.term : short(it.stem, 140)) + '</span>' + (isT ? '<span class="item-def">' + esc(short(it.definition, 160)) + '</span>' : '') +
+    '<span class="badge">' + (isT ? 'Term' : (it.type === 'multi' ? 'Multi' : it.type === 'short' ? 'Short' : 'MCQ')) + '</span><span class="item-title">' + fmt(isT ? it.term : short(it.stem, 140)) + '</span>' + (isT ? '<span class="item-def">' + esc(short(it.definition, 160)) + '</span>' : '') +
     (isT ? '<span class="item-pills">' : '') + pill(statusOf(it.id)) + (isUnsure(it.id) ? unsurePill() : '') + (isStruggling(it.id) ? '<span class="pill flag hide-sm">Struggling</span>' : '') + (isT ? '</span>' : '') + '</button>' + starItemBtn(it) + '</div>';
   h += '<div class="item-body" id="' + uid + '"' + (open ? '' : ' hidden') + '>';
   if (open) {
     if (isT) h += '<p>' + fmt(it.definition) + '</p>' + (it.aliases && it.aliases.length ? '<p class="small muted">Also accepted: ' + esc(it.aliases.join(', ')) + '</p>' : '') + (it.hint ? '<p class="small muted">Hint: ' + fmt(it.hint) + '</p>' : '');
     else {
-      h += '<p>' + fmt(it.stem) + '</p><ol type="A">' + it.options.map(function (o) { return '<li>' + (o.correct ? '<strong class="ok-t">✓ ' : '') + fmt(o.text) + (o.correct ? '</strong>' : '') + (o.explain ? '<div class="small muted">' + fmt(o.explain) + '</div>' : '') + '</li>'; }).join('') + '</ol>' + (it.explanation ? '<p class="small">' + fmt(it.explanation) + '</p>' : '');
+      if (it.type === 'short') h += '<p>' + fmt(it.stem) + '</p><p><strong class="ok-t">Model answer:</strong> ' + fmt(it.modelAnswer || '') + '</p>' + rubricHtml(it) + (it.explanation ? '<p class="small">' + fmt(it.explanation) + '</p>' : '');
+      else h += '<p>' + fmt(it.stem) + '</p><ol type="A">' + it.options.map(function (o) { return '<li>' + (o.correct ? '<strong class="ok-t">✓ ' : '') + fmt(o.text) + (o.correct ? '</strong>' : '') + (o.explain ? '<div class="small muted">' + fmt(o.explain) + '</div>' : '') + '</li>'; }).join('') + '</ol>' + (it.explanation ? '<p class="small">' + fmt(it.explanation) + '</p>' : '');
     }
     var p = P(it.id);
     h += '<p class="tiny muted">' + esc(it.id) + ' · ' + esc(plain(chTitle(it.chapter))) + ((it.topics || []).length ? ' · #' + esc(it.topics.join(' #')) : '') + (p && p.seen ? ' · ' + p.right + ' right, ' + p.wrong + ' wrong' + (p.soft ? ' (' + p.soft + ' soft)' : '') : '') + '</p>';
@@ -2609,7 +2989,7 @@ function editDeckPanel() {
     field('m-title', 'Title', m.title, { req: true }) + field('m-course', 'Course', m.course) + field('m-updated', 'Updated', m.updated, { ph: 'YYYY-MM-DD' }) +
     field('m-docUrl', 'Study guide (Google Doc) URL', m.docUrl, { type: 'url', ph: 'https://docs.google.com/document/d/…/edit', help: 'Fragments like #heading=… on chapters and items are added to this URL.' }) +
     field('m-id', 'Deck ID', m.id, { req: true, help: 'Saved progress is stored under this ID. Changing it starts fresh progress.' }) +
-    '<label class="f" for="m-mastery">Mastery</label><select id="m-mastery" name="m-mastery">' + [['', 'Not set (question)'], ['question', 'Question: each right twice in a row'], ['concept', 'Concept: 3 different questions right']].map(function (o) { return '<option value="' + o[0] + '"' + ((m.mastery || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
+    '<label class="f" for="m-mastery">Mastery</label><select id="m-mastery" name="m-mastery">' + [['', 'Not set (question)'], ['question', 'Question: each right several times in a row (default 2)'], ['concept', 'Concept: several different questions right (default 3)']].map(function (o) { return '<option value="' + o[0] + '"' + ((m.mastery || '') === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
     '<div class="help">The default for everyone who opens this file. Each device can override it in Settings.</div>' +
     '<fieldset><legend>Labels</legend><p class="help" style="margin:0">What your class calls these. Blank = the default.</p>' +
     [['chapter', 'Chapter'], ['objective', 'Objective'], ['topic', 'Topic']].map(function (k) { var L = isObj(m.labels) ? m.labels : {}; return field('m-lab-' + k[0], k[1], L[k[0]] || '', { ph: k[1] }); }).join('') + '</fieldset>' +
@@ -2621,13 +3001,13 @@ function editDeckPanel() {
     '<button class="btn" data-action="export-progress">Export progress</button><label class="btn" for="progress-file">Import progress<input type="file" id="progress-file" accept=".json,application/json" data-change="progress-file" class="sr-only"></label>' +
     '<button class="btn danger" data-action="reset-progress">Reset progress</button></div></div>';
 }
-function editList(items, kind, render1) {
+function editList(items, kind, render1, extraBtn) {
   var q = S.editSearch.trim().toLowerCase();
   var shown = items.filter(function (x) { return !q || JSON.stringify(x).toLowerCase().indexOf(q) >= 0; });
   var noun = { chapter: labLow('chapter'), objective: labLow('objective'), term: 'term', question: 'question' }[kind], nouns = kind === 'chapter' || kind === 'objective' ? labLow(kind, true) : noun + 's';
   noun = esc(noun); nouns = esc(nouns);
   return '<div class="toolbar"><div class="grow"><label for="edit-search">Filter</label><input type="search" id="edit-search" data-input="edit-search" value="' + esc(S.editSearch) + '" placeholder="Filter ' + nouns + '"></div>' +
-    '<button class="btn primary" data-action="' + kind + '-new" id="btn-new-' + kind + '">+ Add ' + noun + '</button></div>' +
+    '<button class="btn primary" data-action="' + kind + '-new" id="btn-new-' + kind + '">+ Add ' + noun + '</button>' + (extraBtn || '') + '</div>' +
     (shown.length ? '<ul class="elist">' + shown.map(function (x) {
       return '<li data-id="' + esc(x.id) + '"><div class="el-main">' + render1(x) + '</div><div class="row">' +
         '<button class="btn sm" data-action="' + kind + '-edit" data-id="' + esc(x.id) + '">Edit</button><button class="btn sm ghost" data-action="' + kind + '-dup" data-id="' + esc(x.id) + '">Duplicate</button><button class="btn sm ghost danger" data-action="' + kind + '-del" data-id="' + esc(x.id) + '">Delete</button></div></li>';
@@ -2636,7 +3016,7 @@ function editList(items, kind, render1) {
 function editChaptersPanel() { return editList(S.deck.chapters, 'chapter', function (c) { return '<strong>' + fmt(c.title) + '</strong><div class="tiny muted">' + esc(c.id) + '</div>'; }); }
 function editObjectivesPanel() { return editList(S.deck.objectives, 'objective', function (o) { return fmt(o.text) + (hasReading(o) ? ' <span class="badge reading-badge">Reading</span>' : '') + '<div class="tiny muted">' + esc(o.id) + ' · ' + esc(plain(chTitle(o.chapter))) + '</div>'; }); }
 function editTermsPanel() { return editList(S.deck.terms, 'term', function (t) { return '<strong>' + fmt(t.term) + '</strong> <span class="muted small">' + fmt(short(t.definition, 90)) + '</span><div class="tiny muted">' + esc(t.id) + ' · ' + esc(plain(chTitle(t.chapter))) + '</div>'; }); }
-function editQuestionsPanel() { return editList(S.deck.questions, 'question', function (q) { return '<span class="badge">' + (q.type === 'multi' ? 'Multi' : 'Single') + '</span> ' + fmt(short(q.stem, 120)) + '<div class="tiny muted">' + esc(q.id) + ' · ' + esc(plain(chTitle(q.chapter))) + ' · ' + q.options.length + ' options</div>'; }); }
+function editQuestionsPanel() { return editList(S.deck.questions, 'question', function (q) { return '<span class="badge">' + (q.type === 'multi' ? 'Multi' : q.type === 'short' ? 'Short' : 'Single') + '</span> ' + fmt(short(q.stem, 120)) + '<div class="tiny muted">' + esc(q.id) + ' · ' + esc(plain(chTitle(q.chapter))) + ' · ' + (q.type === 'short' ? 'short answer' : q.options.length + ' options') + '</div>'; }, '<button class="btn" data-action="question-new-short" id="btn-new-short">+ Add short-answer question</button>'); }
 
 /* ---- id generation (never reuse ids that exist in the deck or in saved progress) ---- */
 function usedIds() {
@@ -2689,6 +3069,7 @@ function saveTermForm(f) {
 var QF = null;
 function openQuestionForm(id, dupFrom) {
   var src = id ? S.idx.q[id] : (dupFrom ? S.idx.q[dupFrom] : null);
+  if (src && src.type === 'short') { openShortForm(id, dupFrom); return; }
   var q = src ? clone(src) : { type: 'single', stem: '', options: [{ text: '', correct: true, concept: '', explain: '' }, { text: '', correct: false, concept: '', explain: '' }, { text: '', correct: false, concept: '', explain: '' }, { text: '', correct: false, concept: '', explain: '' }], explanation: '', chapter: S.deck.chapters.length ? S.deck.chapters[0].id : '', objective: '', topics: [], termIds: [], docAnchor: '' };
   if (dupFrom) q.stem += ' (copy)';
   QF = { id: id || '', dup: dupFrom || '', origOpts: q.options.map(function (o) { return o; }) };
@@ -2698,6 +3079,7 @@ function openQuestionForm(id, dupFrom) {
     field('f-stem', 'Question', q.stem, { req: true, area: true, rows: 3 }) +
     '<h3 style="margin-top:16px">Options</h3><p class="help">Concept = shown in Learn mode when the hint is used (must not give away the answer). Explain = why the option is right or wrong, shown after answering.</p><div id="qopts">' + qOptRows(rows) + '</div>' +
     '<button type="button" class="btn sm" data-action="qopt-add" style="margin-top:10px">+ Add option</button>' +
+    '<label class="chk" style="margin-top:10px"><input type="checkbox" name="f-keeporder" id="f-keeporder"' + (q.shuffle === false ? ' checked' : '') + '> Keep answer order (don\'t shuffle)</label><div class="help">Use this when the options refer to each other, like “Both A and B”. It is also kept automatically when an option or explanation mentions answer letters.</div>' +
     field('f-explanation', 'Overall explanation', q.explanation, { area: true, rows: 3 }) +
     chapterSelect('f-chapter', q.chapter) + '<div id="f-obj-wrap">' + objectiveSelect('f-objective', q.objective, q.chapter) + '</div>' +
     field('f-topics', 'Topics', (q.topics || []).join(', '), { help: 'Comma-separated tags.' }) +
@@ -2732,6 +3114,41 @@ function saveQuestionForm(f) {
   var opts = rows.map(function (r) { var base = r.src >= 0 && QF.origOpts[r.src] ? QF.origOpts[r.src] : {}; var o = Object.assign({}, base, { text: r.text.trim(), correct: r.correct, concept: r.concept.trim(), explain: r.explain.trim() }); if (!o.concept) delete o.concept; return o; });
   var tids = Array.prototype.slice.call(f.querySelector('[name="f-termIds"]').selectedOptions).map(function (o) { return o.value; });
   var q = Object.assign({}, orig || {}, { type: type, stem: g('f-stem').trim(), options: opts, explanation: g('f-explanation').trim(), chapter: g('f-chapter'), objective: g('f-objective'), topics: splitList(g('f-topics')), termIds: tids, docAnchor: a });
+  if (f.querySelector('[name="f-keeporder"]').checked) q.shuffle = false; else delete q.shuffle;
+  if (!orig) { q = Object.assign({ id: newItemId('q', q.chapter) }, q); var at = QF.dup ? d.questions.map(function (x) { return x.id; }).indexOf(QF.dup) + 1 : 0; d.questions.splice(at || d.questions.length, 0, q); }
+  else d.questions[d.questions.indexOf(orig)] = q;
+  closeModal();
+  commitDeck(d, orig ? 'Question updated.' : 'Question added.');
+}
+/* ---- short-answer question form (v5.6) ---- */
+function openShortForm(id, dupFrom) {
+  var src = id ? S.idx.q[id] : (dupFrom ? S.idx.q[dupFrom] : null);
+  var q = src ? clone(src) : { type: 'short', stem: '', modelAnswer: '', rubric: [], points: 1, explanation: '', chapter: S.deck.chapters.length ? S.deck.chapters[0].id : '', objective: '' };
+  if (dupFrom) q.stem += ' (copy)';
+  QF = { id: id || '', dup: dupFrom || '', origOpts: [] };
+  var body = '<form id="s-form" data-submit="short-save" novalidate><p class="tiny muted">ID: ' + (id ? '<code>' + esc(id) + '</code>' : 'assigned when saved') + '</p>' +
+    field('f-stem', 'Question', q.stem, { req: true, area: true, rows: 3 }) +
+    field('f-modelAnswer', 'Model answer', q.modelAnswer || '', { area: true, rows: 4, help: 'What a full-marks answer says. Shown after the student writes their own.' }) +
+    field('f-rubric', 'Rubric (key points)', (q.rubric || []).join('\n'), { area: true, rows: 4, help: 'One key point per line. An AI grader checks the answer against these.' }) +
+    field('f-points', 'Points', String(q.points || 1), { type: 'number', help: 'Whole number from 1 to 100.' }) +
+    field('f-explanation', 'Overall explanation', q.explanation, { area: true, rows: 3 }) +
+    chapterSelect('f-chapter', q.chapter) + '<div id="f-obj-wrap">' + objectiveSelect('f-objective', q.objective, q.chapter) + '</div>' +
+    field('f-topics', 'Topics', (q.topics || []).join(', '), { help: 'Comma-separated tags.' }) +
+    field('f-docAnchor', 'Notes link (docAnchor)', q.docAnchor, { help: ANCHOR_HELP }) +
+    '<div class="form-errors" id="form-errors" role="alert"></div></form>';
+  openModal(id ? 'Edit short-answer question' : 'Add short-answer question', body, '<button class="btn" data-action="modal-close">Cancel</button><button class="btn primary" type="submit" form="s-form" id="s-save">Save question</button>');
+}
+function saveShortForm(f) {
+  var g = function (n) { return f.querySelector('[name="' + n + '"]').value; }, errs = [];
+  var rub = g('f-rubric').split('\n').map(function (x) { return x.replace(/^\s*[-•]\s+/, '').trim(); }).filter(Boolean), ma = g('f-modelAnswer').trim();
+  var pts = Number(g('f-points') || 1);
+  if (!g('f-stem').trim()) errs.push('Enter the question.');
+  if (!ma && !rub.length) errs.push('Enter a model answer or at least one rubric point.');
+  if (!isInt(pts, 1, 100)) errs.push('Points must be a whole number from 1 to 100.');
+  var a = g('f-docAnchor').trim(); if (a && !/^(#|https?:\/\/)/i.test(a)) errs.push('Notes link must start with # or https://');
+  if (errs.length) { $('#form-errors').textContent = errs.join(' '); return; }
+  var d = clone(S.deck), orig = QF.id ? d.questions.filter(function (q) { return q.id === QF.id; })[0] : null;
+  var q = Object.assign({}, orig || {}, { type: 'short', stem: g('f-stem').trim(), options: [], modelAnswer: ma, rubric: rub, points: pts, explanation: g('f-explanation').trim(), chapter: g('f-chapter'), objective: g('f-objective'), topics: splitList(g('f-topics')), docAnchor: a });
   if (!orig) { q = Object.assign({ id: newItemId('q', q.chapter) }, q); var at = QF.dup ? d.questions.map(function (x) { return x.id; }).indexOf(QF.dup) + 1 : 0; d.questions.splice(at || d.questions.length, 0, q); }
   else d.questions[d.questions.indexOf(orig)] = q;
   closeModal();
@@ -2824,20 +3241,25 @@ function dropGroupStar(key) {
 }
 /* ---- import / export ---- */
 function editImportPanel() {
-  var h = '<div class="card"><h2>Import deck JSON</h2><p class="small muted">Paste the JSON an AI chat produced from DECK_PROMPT.md, or load a .json file (or another UnChalked or Study Tool .html file).</p>' +
-    '<label class="f" for="import-text">Deck JSON</label><textarea id="import-text" data-input="import-text" rows="9" spellcheck="false" placeholder="{ &quot;schema&quot;: 1, &quot;meta&quot;: { … }, … }">' + esc(S.importText) + '</textarea>' +
+  var hideCode = !!(S.importCheck && S.importCheck.ok && S.importText && !S.importShow);
+  var h = '<div class="card"><h2>Import deck JSON</h2><p class="small muted">Paste the AI\'s whole reply (the app finds the deck in it), or load a .json file (or another UnChalked or Study Tool .html file).</p>' +
+    (hideCode ? '<button type="button" class="btn sm ghost" data-action="show-import-code" id="btn-show-code" aria-expanded="false">Show code</button>' : (S.importCheck && S.importCheck.ok && S.importText ? '<button type="button" class="btn sm ghost" data-action="show-import-code" id="btn-show-code" aria-expanded="true">Hide code</button>' : '')) +
+    '<label class="f" for="import-text"' + (hideCode ? ' hidden' : '') + '>Deck JSON</label><textarea id="import-text" data-input="import-text" rows="9" spellcheck="false" placeholder="{ &quot;schema&quot;: 1, &quot;meta&quot;: { … }, … }"' + (hideCode ? ' hidden' : '') + '>' + esc(S.importText) + '</textarea>' +
     '<div class="row" style="margin-top:8px"><label class="btn sm" for="import-file">Load file…<input type="file" id="import-file" class="sr-only" accept=".json,.txt,.html,.htm,application/json,text/html" data-change="import-file"></label></div>' +
     '<fieldset><legend>How to apply</legend><div class="seg"><label><input type="radio" name="import-strategy" id="imp-merge" value="merge" data-change="import-strategy"' + (S.importStrategy === 'merge' ? ' checked' : '') + '><span>Merge</span></label>' +
     '<label><input type="radio" name="import-strategy" id="imp-replace" value="replace" data-change="import-strategy"' + (S.importStrategy === 'replace' ? ' checked' : '') + '><span>Replace</span></label></div>' +
     '<p class="small muted" style="margin-top:8px">' + (S.importStrategy === 'merge' ? 'Merge matches items by ID: updates existing ones, adds new ones, keeps everything else.' : 'Replace swaps the whole deck for the imported one.') + '</p></fieldset>' +
     '<button class="btn primary" data-action="import-check" id="btn-import-check">Check deck</button><div id="import-report">' + importReportHtml() + '</div></div>';
+  h += '<div class="card" style="margin-top:16px" id="ask-ai-card"><h2>Ask AI to change this deck</h2><p class="small muted">Describe the change, copy the request, and paste it into any AI chat. Then paste the AI\'s whole reply into <em>Import deck JSON</em> above and choose <strong>Replace</strong>. Your progress is kept because existing ids stay the same.</p>' +
+    '<label class="f" for="ai-change">What should change?</label><textarea id="ai-change" data-input="ai-change" rows="4" placeholder="For example: add 5 questions about chapter 3, and make the explanations shorter">' + esc(S.aiChange || '') + '</textarea>' +
+    '<div class="actions" style="margin-top:8px"><button class="btn primary" data-action="copy-ai-change" id="btn-ai-change">Copy request for AI</button></div></div>';
   h += '<div class="card" style="margin-top:16px"><h2>Export</h2><p class="small muted">Hand the current deck back to an AI chat (for a revise or extend job) or keep a backup.</p><div class="actions"><button class="btn" data-action="export-json">Download deck JSON</button><button class="btn" data-action="copy-json">Copy deck JSON</button></div></div>';
   return h;
 }
 function importReportHtml() {
   var c = S.importCheck; if (!c) return '';
   if (!c.ok) return '<div class="result-box bad" style="margin-top:14px" role="alert"><p class="big bad-t">✗ This deck can\'t be imported yet</p>' + reportListHtml({ errors: c.errors, warnings: [] }) + JSON_HINTS + '</div>';
-  var h = '<div class="result-box ok" style="margin-top:14px" id="import-summary"><p class="big ok-t">✓ Deck is readable</p><p>' + plural(c.deck.chapters.length, 'chapter') + ', ' + plural(c.deck.objectives.length, 'objective') + ', ' + plural(c.deck.terms.length, 'term') + ', ' + plural(c.deck.questions.length, 'question') + '.</p>';
+  var h = '<div class="result-box ok" style="margin-top:14px" id="import-summary"><p class="big ok-t" id="import-card-title">✓ ' + esc(plain(c.deck.meta.title)) + ': ' + plural(c.deck.terms.length, 'term') + ', ' + plural(c.deck.questions.length, 'question') + '</p><p class="small muted">Deck is readable. ' + plural(c.deck.chapters.length, 'chapter') + ', ' + plural(c.deck.objectives.length, 'objective') + ', ' + plural(c.deck.terms.length, 'term') + ', ' + plural(c.deck.questions.length, 'question') + '.</p>';
   if (S.importStrategy === 'merge') {
     var st = mergeDecks(S.deck, c.deck, c.rawMeta).stats;
     h += '<p><strong>Merge will:</strong> ' + ['terms', 'questions', 'chapters', 'objectives'].map(function (k) { var s = st[k]; return k + ': ' + s.add + ' new, ' + s.upd + ' updated, ' + s.same + ' unchanged, ' + s.kept + ' kept'; }).join('; ') + '.</p>';
@@ -2856,6 +3278,7 @@ function checkImport() {
   var r = validateDeck(p.value);
   if (r.fatal) { S.importCheck = { ok: false, errors: r.errors }; return; }
   var w = p.notes.map(function (n) { return { level: 'fixed', path: 'JSON', msg: n }; }).concat(r.warnings);
+  S.importShow = false;
   S.importCheck = { ok: true, deck: r.deck, warnings: w, rawMeta: isObj(p.value.meta) ? p.value.meta : {} };
 }
 function mergeDecks(base, inc, rawMeta) {
@@ -2882,7 +3305,7 @@ function applyImport() {
   var d, msg;
   if (S.importStrategy === 'merge') { var m = mergeDecks(S.deck, c.deck, c.rawMeta); d = m.deck; msg = 'Merged: ' + (m.stats.terms.add + m.stats.questions.add) + ' added, ' + (m.stats.terms.upd + m.stats.questions.upd) + ' updated.' + (m.stats.objectives.upd ? ' ' + plural(m.stats.objectives.upd, 'objective') + ' updated.' : ''); }
   else { d = c.deck; msg = 'Deck replaced.' + (d.meta.id !== S.deck.meta.id ? ' Progress now comes from deck ID "' + d.meta.id + '"; the old progress stays saved under "' + S.deck.meta.id + '".' : ''); }
-  S.importCheck = null; S.importText = '';
+  S.importCheck = null; S.importText = ''; S.importShow = false;
   if (commitDeck(d, msg)) { S.editTab = 'terms'; S.focus = 'title'; render(); }
 }
 function exportJson() { download((slug(S.deck.meta.id) || 'deck') + '.json', JSON.stringify(S.deck, null, 2), 'application/json'); }
@@ -3326,10 +3749,20 @@ var A = {
   'type-override': function (el) { var c = S.session.cur; setOutcome(el.dataset.ok === '1' ? (c.hint ? 'soft' : 'right') : 'wrong'); S.focus = '#btn-next'; render(); },
   opt: function (el) { pickOption(+el.dataset.oi); },
   check: function () { submitAnswer(); },
+  'short-reveal': function () { var c = S.session && S.session.cur; if (!c || c.answered) return; c.revealed = true; S.focus = '#short-model'; render(); announce('Model answer shown. Now mark how you did.'); },
+  'short-mark': function (el) { markShort(el.dataset.g); },
   'q-hint': function () { var c = S.session.cur; c.hint = true; S.focus = '#opt-0'; render(); announce('Concepts shown. A correct answer now will not count toward mastery.'); },
   guess: function (el) { var c = S.session.cur; setOutcome(el.dataset.on === '1' ? 'soft' : 'right'); S.focus = el.dataset.on === '1' ? '#btn-unguess' : '#btn-guess'; render(); },
   next: function () { next(); },
   'match-pick': function (el) { matchPick(el.dataset.key); },
+  'open-exam': openExamSetup, 'exam-submit': examSubmit, 'exam-quit': examQuit, 'exam-opt': function (el) { examPick(+el.dataset.oi); },
+  'exam-jump': function (el) { examGo(+el.dataset.i); }, 'exam-prev': function () { examGo(S.exam.pos - 1); }, 'exam-next': function () { examGo(S.exam.pos + 1); },
+  'exam-flag': function () { var x = S.exam; if (!x || x.done) return; var id = x.ids[x.pos]; x.flags[id] = !x.flags[id]; S.focus = '#exam-flag'; render(); },
+  'exam-clear': function () { var x = S.exam; if (!x || x.done) return; x.ans[x.ids[x.pos]].sel = []; S.focus = '#exam-opt-0'; render(); },
+  'exam-new': openExamSetup,
+  'exam-retry': function () { var x = S.exam; if (!x || !x.res) return; startSession('learn', x.res.wrong.map(function (id) { return { id: id, kind: 'q' }; }), { shuffle: false, label: 'practice test misses' }); },
+  'exam-ai-copy': function () { if (S.exam && S.exam.res) copyText(examAiText(), 'Your results for AI'); },
+  'exam-ai-open': function () { if (S.exam && S.exam.res) { copyText(examAiText(), 'Your results'); toast('Paste them into the chat when it opens (Ctrl+V, or press and hold, then Paste).'); } },
   'match-again': function () { dealMatch(); S.view = 'match'; S.focus = '.mtile'; render(); window.scrollTo(0, 0); },
   'match-end': function () { if (S.match && S.match.timer) clearInterval(S.match.timer); S.match = null; go('dashboard'); },
   'hero-flip': heroFlip,
@@ -3370,14 +3803,16 @@ var A = {
   },
   'study-one': function (el) { var id = el.dataset.id, k = kindOf(id); startSession(k === 'term' ? 'cards' : 'learn', [{ id: id, kind: k }], { shuffle: false, label: 'single item' }); },
   'copy-link': function (el) { copyText(baseUrl() + '#' + el.dataset.frag, 'Link'); },
-  'share-deck': shareDeck, 'share-deck-user': shareDeckUser, 'share-deck-new': shareDeckNew, 'share-app': shareApp,
+  'share-deck': shareDeck, 'share-deck-user': shareDeckUser, 'share-deck-new': shareDeckNew, 'share-deck-file': shareDeckFile,
+  'shared-download': function () { closeModal(); saveAsHtml(); },
+  'shared-own': function () { window.open(UPSTREAM_URL + 'setup?path=site', '_blank', 'noopener'); }, 'share-app': shareApp,
   'copy-app-link': function () { copyText(UPSTREAM_URL + 'setup', 'Link'); },
   'copy-feedback': function () { copyText(feedbackAddr(), 'Email address'); },
   'copy-ai': function (el) { var x = aiText(el.dataset.id); if (x) copyText(x, (S.idx.q[el.dataset.id] ? 'Question' : 'Card') + ' and its context'); },
   'edit-item': function (el) { var id = el.dataset.id; if (S.idx.term[id]) openTermForm(id); else if (S.idx.q[id]) openQuestionForm(id); },
   'edit-tab': function (el) { S.editTab = el.dataset.tab; S.editSearch = ''; S.focus = '#tab-' + el.dataset.tab; render(); },
   'term-new': function () { openTermForm(null); }, 'term-edit': function (el) { openTermForm(el.dataset.id); }, 'term-dup': function (el) { openTermForm(null, el.dataset.id); }, 'term-del': function (el) { deleteThing('term', el.dataset.id); },
-  'question-new': function () { openQuestionForm(null); }, 'question-edit': function (el) { openQuestionForm(el.dataset.id); }, 'question-dup': function (el) { openQuestionForm(null, el.dataset.id); }, 'question-del': function (el) { deleteThing('question', el.dataset.id); },
+  'question-new': function () { openQuestionForm(null); }, 'question-new-short': function () { openShortForm(null); }, 'question-edit': function (el) { openQuestionForm(el.dataset.id); }, 'question-dup': function (el) { openQuestionForm(null, el.dataset.id); }, 'question-del': function (el) { deleteThing('question', el.dataset.id); },
   'chapter-new': function () { openChapterForm(null); }, 'chapter-edit': function (el) { openChapterForm(el.dataset.id); }, 'chapter-dup': function (el) { openChapterForm(null, el.dataset.id); }, 'chapter-del': function (el) { deleteThing('chapter', el.dataset.id); },
   'objective-new': function () { openObjectiveForm(null); }, 'objective-edit': function (el) { openObjectiveForm(el.dataset.id); }, 'objective-dup': function (el) { openObjectiveForm(null, el.dataset.id); }, 'objective-del': function (el) { deleteThing('objective', el.dataset.id); },
   'lo-preview': function (el) {
@@ -3394,6 +3829,12 @@ var A = {
   'save-site': function () { closeSplits(); saveToSite(false); },
   'save-local': function () { closeSplits(); saveLocal(); },
   'export-json': exportJson,
+  'copy-ai-change': function () {
+    var ch = String(S.aiChange || '').trim(), ta = $('#ai-change');
+    if (!ch) { toast('Describe the change first.'); if (ta) ta.focus(); return; }
+    copyText('This is an UnChalked study deck in JSON. Make the change below and reply with the complete updated deck JSON in one code block, in the same format. Keep every id that already exists so my progress is kept. Change: ' + ch + '\n\n' + JSON.stringify(S.deck, null, 2), 'Request for AI');
+  },
+  'show-import-code': function () { S.importShow = !S.importShow; S.focus = '#import-text'; render(); },
   'copy-json': function () { copyText(JSON.stringify(S.deck, null, 2), 'Deck JSON'); },
   'goto-import': function () { S.editTab = 'import'; go('edit'); },
   'report-import': function () { if (!S.deck) setDeck(blankDeck('Untitled deck', '', S.fileId.indexOf('_invalid') === 0 ? 'deck-' + Date.now().toString(36) : S.fileId)); S.editTab = 'import'; S.importStrategy = 'replace'; go('edit'); },
@@ -3497,12 +3938,12 @@ function showHelp() {
   var rows = [['Flashcards', ''], ['Space / Enter', 'Flip card (flip before grading; until then 1–3 and ← → also flip)'], ['1 or ←', 'Missed it'], ['2', 'Shaky (right but unsure)'], ['3 or →', 'Got it'], ['Swipe ← / → (touch)', 'Missed it / Got it (flips first if the answer wasn\'t shown yet)'], ['H', 'Show hint'], ['S', 'Star current item'],
     ['Questions', ''], ['1 – 9', 'Choose option'], ['Enter', 'Check (select-all) / next'], ['H', 'Show concepts (Learn hint)'], ['G', 'Mark a correct answer as guessed'], ['R', 'Read about this (when there is a reading; in Quiz after answering)'], ['N or →', 'Next question (after answering)'], ['↑ ↓', 'Move between options'],
     ['Reading (Learn)', ''], ['Enter / Space', 'Start the questions'],
-    ['Round checkpoint (every 7 answers)', ''], ['Enter / Space', 'Keep going'], ['Esc', 'End session'],
+    ['Round checkpoint (every 10 answers in Learn, 7 in other modes)', ''], ['Enter / Space', 'Keep going'], ['Esc', 'End session'],
     ['Home preview card (when it has focus)', ''], ['Space / Enter', 'Flip the preview card'], ['← →', 'Previous / next preview card (not counted)'],
     ['Anywhere', ''], ['Esc', 'End session / leave Match / close'], ['/', 'Search (Browse)'], ['?', 'This help']];
   openModal('Keyboard shortcuts & help', '<table class="kbd-table" style="width:100%">' + rows.map(function (r) { return r[1] ? '<tr><td><kbd>' + esc(r[0]) + '</kbd></td><td>' + esc(r[1]) + '</td></tr>' : '<tr><td colspan="2"><strong>' + esc(r[0]) + '</strong></td></tr>'; }).join('') + '</table>' +
-    '<h3 style="margin-top:16px">How progress works</h3><p class="small">A missed item stays in <em>Review missed</em> until you answer it right twice in a row. Hints, “I guessed” and Shaky count as right but don\'t move you toward mastery, and mark the item <em>Unsure</em> until your next answer.</p>' +
-    '<p class="small"><strong>Mastery.</strong> By question (the default): each question or card is mastered when answered right twice in a row. By concept (set in Settings, or by the deck): a concept is mastered when 3 different questions on it are right (all of them if it has fewer), and its questions rotate. Flashcards always use twice in a row.</p>' +
+    '<h3 style="margin-top:16px">How progress works</h3><p class="small">A missed item stays in <em>Review missed</em> until you answer it right ' + rowPhrase(questionNeed()) + '. Hints, “I guessed” and Shaky count as right but don\'t move you toward mastery, and mark the item <em>Unsure</em> until your next answer.</p>' +
+    '<p class="small"><strong>Mastery.</strong> By question (the default): each question is mastered when answered right ' + rowPhrase(questionNeed()) + ', and each card when answered right twice in a row. By concept (set in Settings, or by the deck): a concept is mastered when ' + conceptNeed() + ' different questions on it are right (all of them if it has fewer), and its questions rotate. You can change these numbers, and count questions only, in Settings (Mastery for this deck, Progress counts).</p>' +
     '<p class="small"><strong>Focus</strong> lists what to study next: missed items, then unsure ones, then items still being learned, using your last 3 answers (a guess counts as half). In Learn, a <strong>reading</strong> can come before each concept\'s questions; <strong>Read about this</strong> (R) opens it any time and does not count against you. The 🔥 streak counts right answers in a row in this session. Miss a concept twice and a note suggests its reading (or notes) before you move on.</p><p class="small"> Progress is saved only in this browser, so use <strong>Export progress</strong> (Edit, Deck &amp; file) now and then as a backup, or turn on <strong>Sync across devices</strong> in Settings (optional, uses a private GitHub Gist) to keep it in step between devices. The Home preview card and Match are not counted; <strong>Study from this card</strong> starts a normal Flashcards session that is. Settings (gear) has the Reset options.</p>' +
     '<h3>Updating this file</h3><p class="small">Edit in the app, then <strong>Save as HTML</strong> to download an updated copy, or replace the JSON between the DECK DATA comments near the top of the file. Deep links: <code>#chapter=ch1&amp;mode=quiz</code>, <code>#q=&lt;id&gt;</code>, <code>#t=&lt;id&gt;</code>, <code>#lo=&lt;id&gt;</code>, <code>#topic=&lt;tag&gt;</code>, <code>#view=missed</code>.</p><p class="tiny muted">UnChalked v' + VERSION + '</p>',
     '<button class="btn primary" data-action="modal-close">Close</button>');
@@ -3513,10 +3954,15 @@ function showSettings() {
     '<fieldset><legend>Theme</legend><div class="seg">' + [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']].map(function (t) { return '<label><input type="radio" name="s-theme" value="' + t[0] + '"' + (p.theme === t[0] ? ' checked' : '') + '><span>' + t[1] + '</span></label>'; }).join('') + '</div></fieldset>' +
     '<fieldset><legend>Questions</legend><label class="chk"><input type="checkbox" name="s-guess" id="s-guess"' + (p.guessBtn ? ' checked' : '') + '> Show an “I guessed” button after correct answers (Learn and Quiz)</label></fieldset>' +
     '<fieldset><legend>Flashcards</legend><label class="chk"><input type="checkbox" name="s-type" id="s-type"' + (p.typeAnswer ? ' checked' : '') + '> Type the answer (definition → term) by default</label></fieldset>' +
-    (S.deck ? '<fieldset id="s-mastery"><legend>Mastery for this deck</legend>' + [['default', 'Deck default (' + (S.deck.meta.mastery === 'concept' ? 'Concept' : 'Question') + ')'], ['concept', 'By concept: 3 different questions right'], ['question', 'By question: each right twice in a row']].map(function (o) {
+    (S.deck ? '<fieldset id="s-mastery"><legend>Mastery for this deck</legend>' + [['default', 'Deck default (' + (S.deck.meta.mastery === 'concept' ? 'Concept' : 'Question') + ')'], ['concept', 'By concept: ' + conceptNeed() + ' different questions right'], ['question', 'By question: each right ' + rowPhrase(questionNeed())]].map(function (o) {
       var cur = p.mastery[S.deck.meta.id] || 'default';
       return '<div><label class="chk"><input type="radio" name="s-mastery" id="s-mastery-' + o[0] + '" value="' + o[0] + '"' + (cur === o[0] ? ' checked' : '') + '> ' + esc(o[1]) + '</label></div>';
-    }).join('') + '<p class="help">Only changes how progress is counted and shown; nothing is deleted.</p></fieldset>' : '') +
+    }).join('') + '<div class="row" style="margin-top:8px;align-items:center"><label class="f" for="s-need-c" style="margin:0">Different questions right, per concept (2 to 6)</label><input type="number" id="s-need-c" name="s-need-c" min="2" max="6" step="1" value="' + conceptNeed() + '" style="width:5em"></div>' +
+      '<div class="row" style="margin-top:8px;align-items:center"><label class="f" for="s-need-q" style="margin:0">Right in a row, per question (1 to 5)</label><input type="number" id="s-need-q" name="s-need-q" min="1" max="5" step="1" value="' + questionNeed() + '" style="width:5em"></div>' +
+      '<p class="help">Only changes how progress is counted and shown; nothing is deleted. Flashcards always use twice in a row.</p></fieldset>' +
+    '<fieldset id="s-progress"><legend>Progress counts</legend>' + [['all', 'Terms and questions'], ['questions', 'Questions only']].map(function (o) {
+      return '<div><label class="chk"><input type="radio" name="s-progcount" id="s-prog-' + o[0] + '" value="' + o[0] + '"' + ((o[0] === 'questions') === questionsOnly() ? ' checked' : '') + '> ' + o[1] + '</label></div>';
+    }).join('') + '<p class="help">Questions only: progress, mastery, Focus and the numbers your study buddies see leave out flashcards. Flashcards still work.</p></fieldset>' : '') +
     '<fieldset id="sync-box" data-mode="' + (syncOn() ? 'on' : 'off') + '">' + syncBoxHtml() + '</fieldset>' +
     '<fieldset id="s-share-box"><legend>Share UnChalked</legend><p class="small muted" style="margin:0 0 8px">Know someone who’d like it? Send them the setup guide: they can try UnChalked right away with no account, or set up their own free site.</p><div class="row">' +
       '<button type="button" class="btn" data-action="share-app" id="s-share-app">💬 Share with a friend</button>' +
@@ -3530,7 +3976,7 @@ function showSettings() {
     '<button class="btn" data-action="modal-close">Cancel</button><button class="btn primary" type="submit" form="settings-form" id="settings-save">Save</button>');
 }
 var SUBMIT = {
-  'term-save': saveTermForm, 'q-save': saveQuestionForm, 'ch-save': saveChapterForm, 'lo-save': saveObjectiveForm,
+  'term-save': saveTermForm, 'q-save': saveQuestionForm, 'exam-start': submitExamSetup, 'short-save': saveShortForm, 'ch-save': saveChapterForm, 'lo-save': saveObjectiveForm,
   'type-check': function (f) {
     var s = S.session, c = s.cur, t = S.idx.term[c.id], v = $('#type-input', f).value;
     c.typed = v.trim(); var m = matchAnswer(t, v); c.auto = m.ok; c.answered = true;
@@ -3568,6 +4014,15 @@ var SUBMIT = {
     var ss = f.querySelector('[name="s-syncsess"]:checked'); if (ss) S.prefs.syncSession = ss.value;
     var ms = f.querySelector('[name="s-mastery"]:checked');
     if (ms && S.deck) { if (ms.value === 'concept' || ms.value === 'question') S.prefs.mastery[S.deck.meta.id] = ms.value; else delete S.prefs.mastery[S.deck.meta.id]; }
+    if (S.deck) {
+      var did = S.deck.meta.id, nc = Math.round(+($('#s-need-c') || {}).value), nq = Math.round(+($('#s-need-q') || {}).value), mn = {};
+      nc = isInt(nc, 2, 6) ? nc : 3; nq = isInt(nq, 1, 5) ? nq : 2;
+      if (nc !== 3) mn.c = nc; if (nq !== 2) mn.q = nq;
+      if (mn.c || mn.q) S.prefs.masteryN[did] = mn; else delete S.prefs.masteryN[did];
+      var pc = f.querySelector('[name="s-progcount"]:checked');
+      if (pc) { if (pc.value === 'questions') S.prefs.qOnly[did] = true; else delete S.prefs.qOnly[did]; }
+      saveProgress();   /* the summary (launcher "You" line, buddies) follows the new numbers */
+    }
     savePrefs(); applyTheme(); closeModal(); render(); toast('Settings saved.');
   }
 };
@@ -3606,9 +4061,12 @@ var CHANGE = {
   'form-chapter': function (el) { var w = $('#f-obj-wrap'); if (!w) return; var cur = ($('#f-objective') || {}).value || ''; w.innerHTML = objectiveSelect('f-objective', cur, el.value); }
 };
 var INPUT = {
+  'exam-text': function (el) { var x = S.exam; if (x && !x.done) x.ans[x.ids[x.pos]].text = el.value; },
+  'short-text': function (el) { var c = S.session && S.session.cur; if (c) c.typed = el.value; },
   'browse-search': function (el) { S.browse.q = el.value; clearTimeout(INPUT._t); INPUT._t = setTimeout(renderBrowseList, 120); },
   'edit-search': function (el) { S.editSearch = el.value; clearTimeout(INPUT._e); INPUT._e = setTimeout(render, 150); },
-  'import-text': function (el) { S.importText = el.value; }
+  'import-text': function (el) { S.importText = el.value; },
+  'ai-change': function (el) { S.aiChange = el.value; }
 };
 
 /* v5.4: some iPhone Home Screen apps lay the page out taller than the screen, which hides the bottom tab bar and keeps the
@@ -3639,6 +4097,10 @@ function bindEvents() {
     fn(el, e);
   });
   document.addEventListener('change', function (e) { var el = e.target.closest('[data-change]'); if (el && CHANGE[el.dataset.change]) CHANGE[el.dataset.change](el, e); });
+  document.addEventListener('paste', function (e) {   /* pasting a whole AI reply into Import: check it straight away */
+    var el = e.target; if (!el || el.id !== 'import-text') return;
+    setTimeout(function () { S.importText = el.value; if (el.value.trim()) { checkImport(); S.focus = S.importCheck && S.importCheck.ok ? '#btn-import-apply' : '#btn-import-check'; render(); } }, 0);
+  });
   document.addEventListener('input', function (e) { var el = e.target.closest('[data-input]'); if (el && INPUT[el.dataset.input]) INPUT[el.dataset.input](el, e); });
   document.addEventListener('submit', function (e) { var f = e.target, n = f.dataset && f.dataset.submit; if (n && SUBMIT[n]) { e.preventDefault(); SUBMIT[n](f); } });
   document.addEventListener('click', function (e) { if (!e.target.closest('.split')) closeSplits(); });
@@ -3689,7 +4151,7 @@ function onKey(e) {
   if (k === 'Enter') { if (onBtn) return; e.preventDefault(); if (!cur.answered) { if (q.type === 'multi') submitAnswer(); } else next(); return; }
   if ((k === 'ArrowRight' || k === 'n' || k === 'N') && cur.answered) { e.preventDefault(); next(); return; }
   if ((k === 'h' || k === 'H') && !cur.answered && s.mode !== 'quiz' && hasConcepts(q) && !cur.hint) { e.preventDefault(); A['q-hint'](); return; }
-  if ((k === 'g' || k === 'G') && cur.answered && cur.outcome === 'right' && !cur.hint && S.prefs.guessBtn) { e.preventDefault(); setOutcome('soft'); S.focus = '#btn-unguess'; render(); return; }
+  if ((k === 'g' || k === 'G') && cur.answered && cur.outcome === 'right' && !cur.hint && S.prefs.guessBtn && q.type !== 'short') { e.preventDefault(); setOutcome('soft'); S.focus = '#btn-unguess'; render(); return; }
   if ((k === 'r' || k === 'R') && (s.mode !== 'quiz' || cur.answered) && readingLo(q)) { e.preventDefault(); openReading(readingLo(q).id, $('#btn-read')); return; }
   if ((k === 'ArrowDown' || k === 'ArrowUp') && t.classList && t.classList.contains('opt')) {
     e.preventDefault(); var opts = $$('.opt'), at = opts.indexOf(t), nx = opts[(at + (k === 'ArrowDown' ? 1 : -1) + opts.length) % opts.length]; if (nx) nx.focus();
@@ -3706,9 +4168,10 @@ function boot() {
   render();
   if (S.deck) applyHash();
   startSync();
+  try { maybeSharedNote(); } catch (e3) {}
 }
 window.StudyTool = { state: S, buildHtml: function () { return buildHtml(S.deck); }, validateDeck: validateDeck, matchAnswer: matchAnswer, mergeProgress: mergeProgress, syncNow: syncNow, version: VERSION,
-  normProgress: normProgress, recentOf: recentOf, unitInfo: unitInfo, conceptUnits: conceptUnits, masteryMode: masteryMode, lab: lab, fmtBlock: fmtBlock, statusOf: statusOf, isUnsure: isUnsure, syncTiming: SYNC_TIMING };
+  normProgress: normProgress, recentOf: recentOf, unitInfo: unitInfo, conceptUnits: conceptUnits, masteryMode: masteryMode, lab: lab, fmtBlock: fmtBlock, statusOf: statusOf, isUnsure: isUnsure, syncTiming: SYNC_TIMING, startExam: startExam, examState: function () { return S.exam; }, optionOrder: optionOrder, shuffleBlocked: shuffleBlocked, extractDeck: extractDeck };
 boot();
 })();
 </script>

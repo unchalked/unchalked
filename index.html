@@ -274,7 +274,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     return DEFAULT_REPO;
   }
   var REPO = repoName(), BRANCH = 'main';
-  var LAUNCHER_VERSION = '1.9';
+  var LAUNCHER_VERSION = '2.0';
   var UPSTREAM = (function () { var q = new URLSearchParams(location.search).get('upstream'); return q && LOCAL_OK.test(q) ? q : 'https://unchalked.github.io/unchalked/'; })();   /* the UnChalked template this site follows for updates */
   var IS_UPSTREAM = REPO.toLowerCase() === 'unchalked/unchalked' || new URL('./', location.href).href === UPSTREAM;
   $('repo-link').href = 'https://github.com/' + REPO;
@@ -383,7 +383,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     $('share-h').textContent = 'Share “' + title + '”';
     $('share-body').innerHTML = '<p class="small" style="margin-top:0">Does your friend already use UnChalked? What you send is different.</p>' +
       '<button type="button" class="pick" id="sh-user"><b>They already use UnChalked</b><small>Sends the deck’s link. They tap <i>Add a deck → From a link</i> in their launcher, and they’ll get your updates when you change the deck.</small></button>' +
-      '<button type="button" class="pick" id="sh-new"><b>They don’t use UnChalked yet</b><small>Sends a link that opens the deck right away, free and with no account. From there they can set up their own UnChalked to keep it and get your updates.</small></button>' +
+      '<button type="button" class="pick" id="sh-new"><b>They don’t use UnChalked yet</b><small>Sends a link that opens the deck right away, free with no account. It’s saved on their device, and they can download it or get their own UnChalked.</small></button>' +
       '<div id="share-msg"></div>';
     var go = function (text, link) {
       shareOut(title, text, link, function (ok, shared) {
@@ -477,15 +477,15 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       h.appendChild(el('span', 'chev', '▾')); h.appendChild(el('span', '', '📁 ' + f.name)); h.appendChild(el('span', 'cnt', plural(G.count, 'deck')));
       h.onclick = function () { var x = org(); x.folders.forEach(function (y) { if (y.id === f.id) y.closed = !y.closed; }); setOrg(x); render(load()); };
       ul.hidden = !!f.closed;
-      G.kids.forEach(function (k) { ul.appendChild(foldItem(k)); });
-      G.rows.forEach(function (r) { ul.appendChild(deckItem(r)); });
+      if (G.items) G.items.forEach(function (x) { ul.appendChild(x.r ? deckItem(x.r) : foldItem(x.n)); });
+      else { G.kids.forEach(function (k) { ul.appendChild(foldItem(k)); }); G.rows.forEach(function (r) { ul.appendChild(deckItem(r)); }); }
       if (!G.count && !G.kids.length) ul.appendChild(el('li', 'fold-empty', 'Empty. Tap ✎ to move decks here.'));
       li.appendChild(h); li.appendChild(ul); return li;
     }
     if (editing) renderEdit(list, g); else {
       list.classList.remove('editing');
-      g.unf.forEach(function (r) { list.appendChild(deckItem(r)); });
-      g.tree.forEach(function (G) { list.appendChild(foldItem(G)); });
+      if (g.items) g.items.forEach(function (x) { list.appendChild(x.r ? deckItem(x.r) : foldItem(x.n)); });
+      else { g.unf.forEach(function (r) { list.appendChild(deckItem(r)); }); g.tree.forEach(function (G) { list.appendChild(foldItem(G)); }); }
     }
     var pl = $('pin-list'); pl.textContent = ''; $('pinned').hidden = editing || !pinRows.length;
     if (!editing) pinRows.forEach(function (r) { pl.appendChild(deckItem(r)); });
@@ -572,6 +572,15 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       n.kids.forEach(function (k) { n.count += k.count; n.best = Math.max(n.best, k.best); n.added = Math.max(n.added, k.added); });
     };
     unf.sort(cmp); top.forEach(fin); order(top);
+    var mix = function (rs, ks) {   /* Recent sort: folders and decks in one list by recency; a folder counts as its most recently opened deck (any depth) */
+      var it = rs.map(function (r) { return { r: r, best: recentKey(r, sn), added: +sn.added[r.f.name] || 0 }; }).concat(ks.map(function (k) { return { n: k, best: k.best, added: k.added }; }));
+      return it.sort(function (a, b) { return (b.best - a.best) || (b.added - a.added) || (a.r && !b.r ? -1 : !a.r && b.r ? 1 : 0) || String(a.r ? a.r.info.title : a.n.f.name).localeCompare(b.r ? b.r.info.title : b.n.f.name); });
+    };
+    if (o.sort !== 'custom') {
+      var addMix = function (n) { n.kids.forEach(addMix); n.items = mix(n.rows, n.kids); };
+      top.forEach(addMix);
+      return { unf: unf, tree: top, items: mix(unf, top) };
+    }
     return { unf: unf, tree: top };
   }
 
@@ -1404,10 +1413,32 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
 
   /* ---------- add a deck ---------- */
   var A = null;   /* the add dialog's state */
-  function looseJson(text) {
-    var s = String(text || ''), a = s.indexOf('{'), b = s.lastIndexOf('}');
-    if (a < 0 || b <= a) throw new Error('No deck JSON found. Paste the whole code block the AI gave you.');
-    try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { throw new Error('The JSON has a syntax error (' + e.message + '). Ask the AI to resend the deck as one valid JSON block.'); }
+  function looseJson(text) {   /* pulls the deck out of a whole AI reply: prose, ```json fences and all (the outermost {...} that parses and looks like a deck) */
+    var t = String(text || ''), first = null, firstErr = '', hadBrace = t.indexOf('{') >= 0, at = 0;
+    while (true) {
+      var a = t.indexOf('{', at); if (a < 0) break;
+      var depth = 0, inStr = false, esc2 = false, b = -1;
+      for (var k = a; k < t.length; k++) {
+        var c = t.charAt(k);
+        if (inStr) { if (esc2) esc2 = false; else if (c === '\\') esc2 = true; else if (c === '"') inStr = false; }
+        else if (c === '"') inStr = true;
+        else if (c === '{') depth++;
+        else if (c === '}') { depth--; if (!depth) { b = k; break; } }
+      }
+      if (b < 0) { at = a + 1; continue; }
+      try {
+        var o = JSON.parse(t.slice(a, b + 1));
+        if (o && typeof o === 'object' && !Array.isArray(o)) {
+          if (o.meta || o.terms || o.questions) return o;
+          if (!first) first = o;
+        }
+        at = b + 1;
+      } catch (e) { if (!firstErr) firstErr = e.message; at = a + 1; }
+    }
+    if (first) return first;
+    if (!hadBrace) throw new Error('No deck JSON found. Paste the whole code block the AI gave you.');
+    var a2 = t.indexOf('{'), b2 = t.lastIndexOf('}');
+    try { return JSON.parse(t.slice(a2, b2 + 1)); } catch (e) { throw new Error('The JSON has a syntax error (' + (firstErr || e.message) + '). Ask the AI to resend the deck as one valid JSON block.'); }
   }
   function checkDeck(d) {
     var E = [], ids = {};
@@ -1431,6 +1462,11 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
     L('terms').forEach(function (t) { if (t && (!t.term || !t.definition)) E.push('Term “' + t.id + '” needs a term and a definition.'); });
     L('questions').forEach(function (q) {
       if (!q) return;
+      if (/^(short|short[-_]?answer|written|free-response)$/i.test(String(q.type || ''))) {   /* 2.0: short-answer questions (app 5.6) have no options */
+        if (!q.stem && !q.prompt) E.push('Question “' + q.id + '” has no stem.');
+        if (!q.modelAnswer && !(q.rubric && q.rubric.length)) E.push('Short-answer question “' + q.id + '” needs a model answer or a rubric.');
+        return;
+      }
       var opts = Array.isArray(q.options) ? q.options : [], n = opts.filter(function (o) { return o && o.correct === true; }).length;
       if (!q.stem) E.push('Question “' + q.id + '” has no stem.');
       if (opts.length < 2) E.push('Question “' + q.id + '” needs at least 2 options.');
@@ -1482,21 +1518,97 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
       $('add-tok').onclick = function () { d.close(); openToken(false); };
       if (!d.open) d.showModal(); return;
     }
-    A = { src: pre ? 'link' : 'json', text: '', fileText: '', fileName: '', link: pre ? pre.link : '', updTarget: pre ? pre.target : '' };
+    A = { view: pre ? 'have' : 'choose', pre: !!pre, src: pre ? 'link' : 'json', text: '', fileText: '', fileName: '', link: pre ? pre.link : '', updTarget: pre ? pre.target : '' };
     $('add-h').textContent = pre && pre.target ? 'Update shared deck' : 'Add a deck';
     renderAdd(); if (!d.open) d.showModal();
     if (pre) check();
   }
+  var STARTER = 'Please read https://unchalked.github.io/unchalked/DECK_PROMPT.md and follow it to make me an UnChalked study deck. If you can’t open that link, tell me and I’ll paste the instructions.';
   function renderAdd() {
+    $('add-h').textContent = A.pre && A.updTarget ? 'Update shared deck' : A.view === 'ai' ? 'Make a deck with AI' : 'Add a deck';
+    if (A.view === 'choose') renderChoose(); else if (A.view === 'ai') renderAI(); else renderHave();
+  }
+  function setFoot(ready) {
+    $('add-foot').innerHTML = (A.view !== 'choose' && !A.pre ? '<button type="button" class="btn" id="add-back">Back</button>' : '') + '<button type="button" class="btn" data-close>Cancel</button>' +
+      (A.view === 'choose' ? '' : ready ? '<button type="button" class="btn" id="add-check">Check again</button><button type="button" class="btn primary" id="add-go">' + (A.plan && A.plan.isUpdate ? 'Update' : 'Publish') + '</button>' : '<button type="button" class="btn primary" id="add-check">Check</button>');
+    if ($('add-back')) $('add-back').onclick = function () { keepText(); A.view = 'choose'; A.plan = null; renderAdd(); };
+    if ($('add-check')) $('add-check').onclick = check; if (ready && $('add-go')) $('add-go').onclick = publish;
+  }
+  function renderChoose() {
+    $('add-body').innerHTML = '<p class="small" style="margin-top:0">How do you want to add a deck?</p>' +
+      '<button type="button" class="pick" id="add-ai"><b>Make a new deck with AI</b><small>Recommended. Upload your class files to Claude, ChatGPT or Gemini and it builds the deck for you.</small></button>' +
+      '<button type="button" class="pick" id="add-have"><b>I already have a deck</b><small>Paste a deck you copied from an AI, or choose a file.</small></button>' +
+      '<button type="button" class="pick" id="add-friend"><b>From a friend’s link</b><small>Paste the link or message a friend sent you.</small></button>';
+    setFoot(false);
+    $('add-ai').onclick = function () { A.view = 'ai'; A.plan = null; renderAdd(); };
+    $('add-have').onclick = function () { A.view = 'have'; A.src = 'json'; A.plan = null; renderAdd(); };
+    $('add-friend').onclick = function () { A.view = 'have'; A.src = 'link'; A.plan = null; renderAdd(); };
+  }
+  function showCode(on) { var t = $('add-json'); if (t) t.hidden = !on; var b = $('add-showcode'); if (b) { b.textContent = on ? 'Hide code' : 'Show code'; b.setAttribute('aria-expanded', String(!!on)); } }
+  function showSummary(deck) {   /* "✓ Title: N terms, N questions", with the raw code tucked behind Show code */
+    var s = $('add-sum'); if (!s) return;
+    if (!deck) { s.innerHTML = ''; return; }
+    var m = deck.meta || {};
+    s.innerHTML = '<div class="summary" id="add-sumcard">✓ <b style="display:inline">' + esc(plain(m.title || 'Deck')) + '</b>: ' + plural((deck.terms || []).length, 'term') + ', ' + plural((deck.questions || []).length, 'question') + '</div>' +
+      '<p class="tiny" style="margin:6px 0 0"><button type="button" class="linkbtn" id="add-showcode" aria-expanded="false">Show code</button></p>';
+    $('add-showcode').onclick = function () { var t = $('add-json'); showCode(!!(t && t.hidden)); };
+    showCode(false);
+  }
+  function takePaste(text) { A.src = 'json'; A.text = text; var t = $('add-json'); if (t) t.value = text; check(); }
+  function renderAI() {
+    var enc = encodeURIComponent(STARTER);
+    $('add-body').innerHTML =
+      '<p class="small" style="margin-top:0"><b>Step 1.</b> Open your AI.</p>' +
+      '<div class="seg" style="display:flex;flex-wrap:wrap;gap:6px;border:0;background:none"><a class="btn sm" id="ai-claude" target="_blank" rel="noopener" href="https://claude.ai/new?q=' + enc + '">Claude</a>' +
+      '<a class="btn sm" id="ai-chatgpt" target="_blank" rel="noopener" href="https://chatgpt.com/?q=' + enc + '">ChatGPT</a>' +
+      '<a class="btn sm" id="ai-gemini" target="_blank" rel="noopener" href="https://gemini.google.com/app">Gemini</a></div>' +
+      '<p class="tiny muted" id="ai-gem" style="margin:6px 0 0">Gemini can’t be pre-filled: tapping it copies the starter message, so paste it into the chat.</p>' +
+      '<p class="tiny" style="margin:6px 0 0"><button type="button" class="linkbtn" id="ai-full">Copy the full instructions instead</button></p>' +
+      '<p class="small"><b>Step 2.</b> Upload your class files (slides, notes, readings) in that chat and answer its questions.</p>' +
+      '<p class="small"><b>Step 3.</b> When it’s done, tap the copy button under the AI’s reply (copying the whole reply is fine), come back and tap Paste deck.</p>' +
+      '<button type="button" class="btn primary" id="ai-paste" style="width:100%;padding:12px;font-size:1rem">Paste deck</button>' +
+      '<p class="tiny muted" style="margin:8px 0 0">Or <label for="ai-file" class="linkbtn">choose a file</label> the AI gave you (.json or .html): <input type="file" id="ai-file" accept=".json,.html,.htm,application/json,text/html"></p>' +
+      '<div id="add-sum"></div><textarea id="add-json" spellcheck="false" hidden placeholder="Paste the AI’s reply (or just the deck) here" style="margin-top:8px">' + esc(A.text) + '</textarea>' +
+      '<div id="add-plan"></div><div id="add-msg"></div>';
+    setFoot(false);
+    $('ai-gemini').onclick = function () { copy(STARTER).then(function (ok) { msg('add-msg', ok ? 'ok' : 'warn', ok ? 'Starter message copied. Paste it into Gemini.' : 'Couldn’t copy. Copy the full instructions instead and paste them into Gemini.'); }); };
+    $('ai-full').onclick = function () {
+      if (!PROMPT) { loadPrompt().then(function (t) { msg('add-msg', t ? 'warn' : 'bad', t ? 'Instructions loaded. Tap Copy the full instructions again.' : 'Couldn’t load the deck prompt. Check your connection.'); }); return; }
+      copy(PROMPT).then(function (ok) { msg('add-msg', ok ? 'ok' : 'bad', ok ? 'Full instructions copied. Paste them into any AI chat with your class materials.' : 'Your browser blocked copying.'); });
+    };
+    loadPrompt();
+    $('add-json').oninput = function () { if (A.plan) { A.plan = null; setFoot(false); $('add-plan').innerHTML = ''; } };
+    var manual = function (note) { var t = $('add-json'); t.hidden = false; showSummary(null); msg('add-msg', 'warn', note); t.focus(); };
+    $('ai-paste').onclick = function () {
+      var rt = navigator.clipboard && navigator.clipboard.readText;
+      if (!rt) { manual('Your browser won’t let us read the clipboard. Paste the AI’s reply in the box below, then tap Check.'); return; }
+      navigator.clipboard.readText().then(function (txt) {
+        if (!String(txt || '').trim()) { manual('Nothing copied yet. Copy the AI’s reply, or paste it in the box below, then tap Check.'); return; }
+        takePaste(txt);
+      }, function () { manual('Your browser blocked reading the clipboard. Paste the AI’s reply in the box below, then tap Check.'); });
+    };
+    $('ai-file').onchange = function (e) {
+      var f = e.target.files && e.target.files[0]; if (!f) return;
+      var r = new FileReader();
+      r.onload = function () {
+        var txt = String(r.result || '');
+        if (/\.html?$/i.test(f.name) && deckOf(txt)) { A.src = 'file'; A.fileText = txt; A.fileName = f.name; check(); }
+        else takePaste(txt);
+      };
+      r.onerror = function () { msg('add-msg', 'bad', 'Couldn’t read that file.'); };
+      r.readAsText(f);
+    };
+  }
+  function renderHave() {
     var body = $('add-body'), foot = $('add-foot');
     var seg = function (v, label) { return '<button type="button" class="btn sm" id="src-' + v + '" aria-pressed="' + (A.src === v) + '">' + label + '</button>'; };
     var h = '<div class="seg" role="group" aria-label="Source">' + seg('json', 'Paste JSON') + seg('link', 'From a link') + seg('file', '.html file') + '</div>';
-    if (A.src === 'json') h += '<label class="f" for="add-json">Deck JSON from the AI</label><textarea id="add-json" spellcheck="false" placeholder="Paste the whole ```json block here">' + esc(A.text) + '</textarea><p class="tiny muted">No JSON yet? <button type="button" class="linkbtn" id="add-prompt">Copy the AI deck prompt</button>, paste it into any AI chat with your class materials, and paste its answer here. For the prompt’s add or upgrade jobs (only new items), you can merge them into the existing deck in the next step.</p>';
+    if (A.src === 'json') h += '<label class="f" for="add-json">Deck JSON from the AI</label><textarea id="add-json" spellcheck="false" placeholder="Paste the AI’s whole reply here (or just the ```json block)">' + esc(A.text) + '</textarea><div id="add-sum"></div><p class="tiny muted">No JSON yet? <button type="button" class="linkbtn" id="add-prompt">Copy the AI deck prompt</button>, paste it into any AI chat with your class materials, and paste its answer here. For the prompt’s add or upgrade jobs (only new items), you can merge them into the existing deck in the next step.</p>';
     else if (A.src === 'link') h += '<label class="f" for="add-link">Link to a friend’s deck</label><input type="text" id="add-link" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://name.github.io/…/deck.html" value="' + esc(A.link) + '"><p class="tiny muted">Paste the link (or the whole message) a friend shared. You get your own copy with your own progress, and an <b>Update available</b> button when they change it.</p>';
     else h += '<label class="f" for="add-file">An UnChalked .html file (from Save as HTML)</label><input type="file" id="add-file" accept=".html,.htm,text/html">' + (A.fileName ? '<p class="small">Chosen: <b>' + esc(A.fileName) + '</b></p>' : '');
     h += '<div id="add-plan"></div><div id="add-msg"></div>';
     body.innerHTML = h;
-    foot.innerHTML = '<button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn primary" id="add-check">Check</button>';
+    setFoot(false);
     ['json', 'link', 'file'].forEach(function (v) { $('src-' + v).onclick = function () { keepText(); A.src = v; A.plan = null; renderAdd(); }; });
     if (A.src === 'json') {
       $('add-json').oninput = function () { if (A.plan) { A.plan = null; showPlanButton(false, true); } };
@@ -1518,8 +1630,7 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
   }
   function keepText() { var t = $('add-json'); if (t) A.text = t.value; var l = $('add-link'); if (l) A.link = l.value; }
   function showPlanButton(ready, clear) {
-    $('add-foot').innerHTML = '<button type="button" class="btn" data-close>Cancel</button>' + (ready ? '<button type="button" class="btn" id="add-check">Check again</button><button type="button" class="btn primary" id="add-go">' + (A.plan && A.plan.isUpdate ? 'Update' : 'Publish') + '</button>' : '<button type="button" class="btn primary" id="add-check">Check</button>');
-    $('add-check').onclick = check; if (ready) $('add-go').onclick = publish;
+    setFoot(ready);
     if (clear) { $('add-plan').innerHTML = ''; msg('add-msg'); }   /* only when the pasted text changes; error messages stay put */
   }
   function linkFrom(text) {
@@ -1555,11 +1666,12 @@ h3.sec{font-size:.95rem;margin:18px 0 4px}
         if (!deck) throw new Error('That file isn’t an UnChalked deck (no deck data inside). Use the file from Save as HTML.');
         var v = A.fileText.match(/var VERSION = '([^']+)'/); fileVer = v ? v[1] : '';
       }
-    } catch (e) { msg('add-msg', 'bad', esc(e.message)); showPlanButton(false); return; }
+    } catch (e) { msg('add-msg', 'bad', esc(e.message)); showSummary(null); showCode(true); showPlanButton(false); return; }
     analyze(deck, fileVer);
   }
   function analyze(deck, fileVer) {
     var errs = checkDeck(deck);
+    if (A.src === 'json') { if (errs.length) { showSummary(null); showCode(true); } else showSummary(deck); }
     if (errs.length) { msg('add-msg', 'bad', 'This deck has problems to fix first' + (A.src === 'link' ? ' (tell your friend)' : ' (ask the AI to correct them)') + ':<ul>' + errs.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'); showPlanButton(false); return; }
     var app = newestApp();
     if (A.src !== 'file' && !app) { msg('add-msg', 'bad', 'There is no UnChalked deck on your site yet to take the app from. Add one .html file first (.html file), then ' + (A.src === 'link' ? 'shared links' : 'JSON') + ' work.'); showPlanButton(false); return; }

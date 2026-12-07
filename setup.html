@@ -86,6 +86,11 @@ textarea{min-height:150px;font-family:ui-monospace,SFMono-Regular,Consolas,monos
 .note.ok{background:var(--ok-soft)}
 .note.bad{background:var(--bad-soft)}
 .note p:last-child{margin-bottom:0}
+.devnote{background:var(--warn-soft);border:2px solid var(--warn);border-radius:10px;padding:8px 11px;margin:8px 0;font-size:.88rem;color:var(--text)}
+.skillbox{border:1px solid var(--border);border-radius:12px;padding:10px 14px;margin:14px 0;background:var(--surface)}
+.skillbox summary{cursor:pointer;font-weight:650}
+.skillbox ol{margin:8px 0 4px 1.2em;padding:0}
+.codetog{margin:8px 0}
 .sum{background:var(--ok-soft);border-radius:12px;padding:12px 14px;margin:12px 0}
 .sum .course{font-size:.75rem;font-weight:650;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
 .sum .ttl{font-weight:650;font-size:1.05rem}
@@ -145,6 +150,7 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
           <li><span class="tag good">Good</span><span>Start in 2 minutes, no account.</span></li>
           <li><span class="tag watch">Watch out</span><span>Decks stay on this device and browser only. There is no sync, and clearing your browsing data erases them.</span></li>
         </ul>
+        <p class="devnote" data-devnote><b>Saved only on this device:</b> Saved only on this device, in this browser. Your phone or other computers won&rsquo;t see it. Clearing browsing data erases it (a downloaded file is safer).</p>
       </div>
       <div class="opt">
         <button type="button" class="choice" data-path="site"><span class="ct">My own site</span><span class="cs">Free GitHub account. About 10 minutes.</span></button>
@@ -169,31 +175,38 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
       <li><div>Tap the button to copy the deck prompt.<div class="row"><button type="button" class="btn primary" data-copyprompt>Copy deck prompt</button></div></div></li>
       <li><div>Open ChatGPT, Claude or Gemini. Paste the prompt, then add your class materials (study guide, slides, notes).</div></li>
       <li><div>Answer the AI's few questions.</div></li>
-      <li><div>When it sends back the deck, copy all of it. It's a block of text that starts with <code>{</code>. That text is called JSON, which is just a way to write data.</div></li>
+      <li><div>When it sends back the deck, tap <b>Copy</b> on its code box (or copy the whole reply: we find the deck inside it). The deck is a block of text that starts with <code>{</code>, called JSON, which is just a way to write data.</div></li>
     </ol>
+    <div data-tpl="skillbox"></div>
+    <p class="devnote" data-devnote><b>Good to know:</b> Saved only on this device, in this browser. Your phone or other computers won&rsquo;t see it. Clearing browsing data erases it (a downloaded file is safer).</p>
     <div class="note">If your AI can open links, you can instead tell it: <b>Make me an UnChalked deck using https://unchalked.github.io/unchalked/DECK_PROMPT.md</b></div>
     <p class="status" role="status" aria-live="polite"></p>
   </section>
 
   <section class="step" id="st-L2" data-title="Paste your deck" data-sum="You paste the JSON the AI gave you into a box. The page checks that it has a title, an id and some questions, terms or chapters, and shows what it found.">
     <h2 tabindex="-1">Paste your deck</h2>
-    <p class="lead">Paste what the AI gave you. Extra text around it is fine.</p>
-    <label class="f" for="l2-text">Deck JSON</label>
-    <textarea id="l2-text" spellcheck="false" placeholder='{ "schema": 1, "meta": { ... } }'></textarea>
-    <div class="row"><button type="button" class="btn" id="l2-check">Check my deck</button></div>
+    <p class="lead">Copy the AI's whole reply (or just its code box) and tap <b>Paste deck</b>. Extra text around the deck is fine.</p>
+    <div class="row"><button type="button" class="btn primary" id="l2-paste">Paste deck</button></div>
     <div id="l2-res" role="status" aria-live="polite"></div>
+    <div id="l2-code">
+      <label class="f" for="l2-text">Or paste it here</label>
+      <textarea id="l2-text" spellcheck="false" placeholder='{ "schema": 1, "meta": { ... } }'></textarea>
+      <div class="row"><button type="button" class="btn" id="l2-check">Check my deck</button></div>
+    </div>
+    <div class="codetog" id="l2-tog" hidden><button type="button" class="linkbtn" id="l2-togbtn" aria-expanded="false">Show code</button></div>
     <p class="status" role="status" aria-live="polite"></p>
   </section>
 
   <section class="step" id="st-L3" data-title="Where to keep it" data-sum="You choose to keep the deck in this browser, or download it as a file, or both. Each has trade-offs, listed on the page.">
     <h2 tabindex="-1">Where to keep it</h2>
     <div id="l3-deck"></div>
+    <p class="devnote" data-devnote><b>Keep in this browser:</b> Saved only on this device, in this browser. Your phone or other computers won&rsquo;t see it. Clearing browsing data erases it (a downloaded file is safer).</p>
     <div class="two">
       <div class="opt">
         <div class="body"><h3>Keep it in this browser</h3>
           <ul class="gw">
             <li><span class="tag good">Good</span><span>Opens right away, always uses the newest version of the app, and you can keep several decks here.</span></li>
-            <li><span class="tag watch">Watch out</span><span>Only this browser on this device. Clearing browsing data or private mode erases it. On iPhone, Safari can erase site data if you don't open it for about 7 days, unless you add it to your Home Screen.</span></li>
+            <li><span class="tag watch">Watch out</span><span>Saved only on this device, in this browser. Your phone or other computers won&rsquo;t see it. Clearing browsing data or private mode erases it. On iPhone, Safari can erase site data if you don't open it for about 7 days, unless you add it to your Home Screen.</span></li>
           </ul></div>
         <div class="act"><button type="button" class="btn primary" id="l3-save">Save in this browser</button></div>
       </div>
@@ -343,12 +356,13 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
     <h2 tabindex="-1">Your first deck</h2>
     <ol class="how">
       <li><div>Copy the deck prompt, paste it into ChatGPT, Claude or Gemini with your class materials, and answer its questions.<div class="row"><button type="button" class="btn primary" data-copyprompt>Copy deck prompt</button></div></div></li>
-      <li><div>Copy the JSON (the deck data) it sends back.</div></li>
-      <li><div>On <a data-l="site" data-t="your site" href="#" target="_blank" rel="noopener">your site</a>, tap <b>Add a deck</b> and paste it in.
+      <li><div>Copy what it sends back (its code box, or the whole reply).</div></li>
+      <li><div>On <a data-l="site" data-t="your site" href="#" target="_blank" rel="noopener">your site</a>, tap <b>Add a deck</b>, then <b>Paste deck</b> (or paste it into the box).
         <figure class="shot"><img src="setup-img/add-deck.png" alt="The Add a deck box on your site with a place to paste the deck JSON" loading="lazy" onerror="this.closest('figure').hidden=true"><figcaption>Add a deck</figcaption></figure></div></li>
       <li><div>Tap <b>Publish</b>. The deck shows up in about a minute.
         <figure class="shot"><img src="setup-img/add-publish.png" alt="The Add a deck box after Check, with the Publish button" loading="lazy" onerror="this.closest('figure').hidden=true"><figcaption>Publish saves it to your site</figcaption></figure></div></li>
     </ol>
+    <div data-tpl="skillbox"></div>
     <div id="s6-friend" class="note ok" hidden>
       <b>Add your friend's deck</b>
       <p data-personal>Your friend's deck is ready to go in. <a data-l="addfriend" href="#" target="_blank" rel="noopener">Open my site with it ready</a></p>
@@ -377,6 +391,11 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
     <input type="text" id="f1-url" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" placeholder="https://…/deck.html">
     <div class="row"><button type="button" class="btn" id="f1-check">Open the link</button></div>
     <div id="f1-res" role="status" aria-live="polite"></div>
+    <div id="f1-pastebox" hidden>
+      <label class="f" for="f1-paste">Or paste the deck itself</label>
+      <textarea id="f1-paste" spellcheck="false" placeholder='{ "schema": 1, "meta": { ... } }'></textarea>
+      <div class="row"><button type="button" class="btn" id="f1-use">Use this deck</button></div>
+    </div>
     <p class="status" role="status" aria-live="polite"></p>
   </section>
 
@@ -390,6 +409,12 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
         <div class="act"><button type="button" class="btn primary" id="f2-site">Get my own site</button></div></div>
     </div>
     <div class="note">Which one gets updates? Only your own site shows <b>Update available</b> when your friend improves the deck. Copies saved in this browser or as a file stay as they were when you saved them.</div>
+    <p class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <section class="step" id="st-open" data-title="Opening a deck" data-sum="The page is opening the deck link your friend sent.">
+    <h2 tabindex="-1">Opening your friend&rsquo;s deck&hellip;</h2>
+    <p class="lead">One moment. We&rsquo;re fetching the deck and saving it on this device.</p>
     <p class="status" role="status" aria-live="polite"></p>
   </section>
 
@@ -498,7 +523,7 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
   /* ---------- nav + help buttons built into each step ---------- */
   $$('.step').forEach(function (s) {
     var id = s.id.slice(3), div;
-    if (id !== 'start') {
+    if (id !== 'start' && id !== 'open') {
       div = document.createElement('div'); div.className = 'nav';
       div.innerHTML = '<button type="button" class="btn" data-act="back">Back</button>' + (id === 'done' ? '' : '<button type="button" class="btn primary" data-act="next">Next</button>');
       s.appendChild(div);
@@ -557,16 +582,40 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
   }
 
   /* ---------- deck parsing ---------- */
-  function parseDeck(text) {
+  function isDeckLike(o) {
+    return !!o && typeof o === 'object' && !Array.isArray(o) && o.meta && typeof o.meta === 'object' &&
+      ['terms', 'questions', 'chapters'].some(function (k) { return k in o; });
+  }
+  function extractDeck(text) {
     var t = String(text || '').trim();
     if (!t) return { error: 'The box is empty.' };
-    t = t.replace(/```[a-zA-Z]*/g, '');
-    var a = t.indexOf('{'), b = t.lastIndexOf('}');
-    if (a < 0 || b <= a) return { error: 'I couldn’t find a deck there. A deck starts with { and ends with }.' };
-    var d;
-    try { d = JSON.parse(t.slice(a, b + 1)); } catch (e) { return { error: 'The text isn’t valid JSON (' + e.message + ').' }; }
-    return checkDeck(d);
+    var tried = {}, firstErr = '', bad = null;
+    function attempt(str) {
+      str = str.trim();
+      if (!str || tried[str]) return null;
+      tried[str] = 1;
+      var o; try { o = JSON.parse(str); } catch (e) { if (!firstErr && str.charAt(0) === '{') firstErr = e.message; return null; }
+      if (!isDeckLike(o)) return null;
+      var r = checkDeck(o);
+      if (r.deck) return r;
+      if (!bad) bad = r;
+      return null;
+    }
+    var r = attempt(t); if (r) return r;
+    var re = /```[a-zA-Z]*[ \t]*\r?\n([\s\S]*?)```/g, m;
+    while ((m = re.exec(t))) { r = attempt(m[1]); if (r) return r; }
+    var starts = [], ends = [], i;
+    for (i = 0; i < t.length && starts.length < 30; i++) if (t.charAt(i) === '{') starts.push(i);
+    for (i = t.length - 1; i >= 0 && ends.length < 10; i--) if (t.charAt(i) === '}') ends.push(i);
+    for (var x = 0; x < starts.length; x++) for (var y = 0; y < ends.length; y++) {
+      if (ends[y] > starts[x]) { r = attempt(t.slice(starts[x], ends[y] + 1)); if (r) return r; }
+    }
+    if (bad) return bad;
+    if (!starts.length) return { error: 'I couldn’t find a deck there. A deck starts with { and ends with }.' };
+    if (firstErr) return { error: 'The text isn’t valid JSON (' + firstErr + ').' };
+    return { error: 'I found some { } text, but it isn’t an UnChalked deck (it needs a "meta" section and questions or terms).' };
   }
+  function parseDeck(text) { return extractDeck(text); }
   function checkDeck(d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return { error: 'The deck should be one JSON object.' };
     if (!d.meta || typeof d.meta !== 'object') return { error: 'The deck has no "meta" section.' };
@@ -574,6 +623,10 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
     if (typeof d.meta.id !== 'string' || !d.meta.id.trim()) return { error: 'meta.id is missing or isn’t text.' };
     var has = ['questions', 'terms', 'chapters'].some(function (k) { return Array.isArray(d[k]) && d[k].length > 0; });
     if (!has) return { error: 'The deck needs at least one question, term or chapter.' };
+    if (Array.isArray(d.questions)) for (var i = 0; i < d.questions.length; i++) {
+      var q = d.questions[i];
+      if (q && typeof q === 'object' && 'shuffle' in q && typeof q.shuffle !== 'boolean') return { error: 'Question ' + (i + 1) + ': "shuffle" must be true or false (or left out).' };
+    }
     return { deck: d };
   }
   function count(d, k) { return Array.isArray(d[k]) ? d[k].length : 0; }
@@ -581,6 +634,9 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
     var m = d.meta;
     return '<div class="sum"><div class="course">' + esc(typeof m.course === 'string' ? m.course : '') + '</div><div class="ttl">' + esc(m.title) + '</div>' +
       '<div class="small">' + count(d, 'questions') + ' questions · ' + count(d, 'terms') + ' terms · ' + count(d, 'chapters') + ' chapters</div></div>';
+  }
+  function okLine(d) {
+    return '<div class="note ok" data-okcard><b>✓ ' + esc(d.meta.title) + ': ' + count(d, 'terms') + ' terms, ' + count(d, 'questions') + ' questions</b></div>';
   }
   function getDeck() { if (!S.deckText) return null; try { var r = checkDeck(JSON.parse(S.deckText)); return r.deck || null; } catch (e) { return null; } }
   function slug(id) { return String(id).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'deck'; }
@@ -615,14 +671,28 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
     '<li><div><b>Android (Chrome):</b> tap ⋮, then <b>Add to Home screen</b>.</div></li></ol>';
   $$('[data-tpl=phonetips]').forEach(function (e) { e.innerHTML = TIPS; });
 
+  var SKILL_ZIP = 'unchalked-deck-skill.zip';
+  var SKILLBOX = '<details class="skillbox"><summary>Use Claude a lot? Install the UnChalked skill (optional)</summary>' +
+    '<p class="small">Claude then makes the deck for you and hands back a ready deck file. It works on every Claude plan. It&rsquo;s optional: the prompt above works everywhere.</p>' +
+    '<p><a class="btn sm" href="' + SKILL_ZIP + '" download>Download ' + SKILL_ZIP + '</a></p>' +
+    '<ol><li>In Claude: Settings &rarr; Capabilities &rarr; turn on <b>Code execution</b>.</li>' +
+    '<li>Customize &rarr; Skills &rarr; <b>+</b> &rarr; <b>Upload a skill</b>, then choose the zip.</li>' +
+    '<li>In any chat, say <b>make an UnChalked deck</b> and upload your class files.</li></ol></details>';
+  $$('[data-tpl=skillbox]').forEach(function (e) { e.innerHTML = SKILLBOX; });
+
   /* ---------- gates + enter hooks ---------- */
   var gate = {}, enter = {};
 
   // L2
+  function setCodeShown(show) {
+    $('#l2-code').hidden = !show;
+    var tb = $('#l2-togbtn'); tb.textContent = show ? 'Hide code' : 'Show code'; tb.setAttribute('aria-expanded', show ? 'true' : 'false');
+  }
   function checkL2(showOnly) {
     var r = parseDeck($('#l2-text').value), box = $('#l2-res');
     if (r.error) {
       S.deckText = ''; save();
+      $('#l2-tog').hidden = true; setCodeShown(true);
       box.innerHTML = '<div class="note bad"><b>Couldn’t read that deck.</b> <span id="l2-msg"></span><div class="row"><button type="button" class="btn sm" id="l2-fix">Copy a fix-it message for your AI</button></div></div>';
       $('#l2-msg').textContent = r.error;
       $('#l2-fix').onclick = function () {
@@ -631,13 +701,30 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
       return r.error;
     }
     S.deckText = JSON.stringify(r.deck); save();
-    box.innerHTML = '<p><b>Looks good.</b> Here’s what we found:</p>' + summary(r.deck);
+    box.innerHTML = okLine(r.deck) + summary(r.deck);
+    $('#l2-tog').hidden = false; setCodeShown(false);
     if (!showOnly) say('Deck looks good.', 'ok');
     return '';
   }
   $('#l2-check').onclick = function () { checkL2(); };
+  $('#l2-togbtn').onclick = function () { setCodeShown($('#l2-code').hidden); };
+  $('#l2-text').addEventListener('paste', function () { setTimeout(function () { checkL2(); }, 30); });
+  $('#l2-paste').onclick = function () {
+    function manual() { setCodeShown(true); $('#l2-tog').hidden = true; say('Couldn’t read your clipboard here. Paste into the box below instead.', 'bad'); $('#l2-text').focus(); }
+    try {
+      if (!navigator.clipboard || !navigator.clipboard.readText) { manual(); return; }
+      navigator.clipboard.readText().then(function (t) {
+        if (!t || !t.trim()) { say('Your clipboard is empty. Copy the AI’s reply first.', 'bad'); return; }
+        $('#l2-text').value = t; checkL2();
+      }).catch(manual);
+    } catch (e) { manual(); }
+  };
   gate.L2 = function () { return checkL2(true) ? 'Fix the deck first, or ask your AI for a corrected one.' : ''; };
-  enter.L2 = function () { var d = getDeck(); if (d) { $('#l2-res').innerHTML = '<p><b>Looks good.</b> Here’s what we found:</p>' + summary(d); } };
+  enter.L2 = function () {
+    var d = getDeck(), box = $('#l2-res');
+    if (d) { box.innerHTML = okLine(d) + summary(d); $('#l2-tog').hidden = false; setCodeShown(false); if (!$('#l2-text').value) $('#l2-text').value = JSON.stringify(d, null, 2); }
+    else { box.innerHTML = ''; $('#l2-tog').hidden = true; setCodeShown(true); }
+  };
 
   // L3
   enter.L3 = function () {
@@ -652,23 +739,32 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
     if (!o || typeof o !== 'object' || !Array.isArray(o.decks)) o = { v: 1, decks: [] };
     return o;
   }
-  function doSave(d, replace) {
-    var o = readLocal(), id = d.meta.id, entry = {
+  function storeLocal(d, from) {
+    var o = readLocal(), id = d.meta.id, now = Date.now(), idx = -1;
+    o.decks.forEach(function (x, i) { if (x && x.id === id) idx = i; });
+    var entry = {
       id: id, title: d.meta.title, course: typeof d.meta.course === 'string' ? d.meta.course : '',
-      json: JSON.stringify(d), addedAt: Date.now()
+      json: JSON.stringify(d), addedAt: now
     };
-    if (S.via === 'friend' && S.friend) entry.from = S.friend;
-    var idx = -1; o.decks.forEach(function (x, i) { if (x && x.id === id) idx = i; });
+    if (idx >= 0) {
+      var old = o.decks[idx];
+      entry.addedAt = typeof old.addedAt === 'number' ? old.addedAt : now;
+      entry.updatedAt = now;
+      if (!from && old.from) entry.from = old.from;
+    }
+    if (from) entry.from = from;
     if (idx >= 0) o.decks[idx] = entry; else o.decks.push(entry);
-    var ok = false;
-    try { window.localStorage.setItem(LOCAL_KEY, JSON.stringify(o)); ok = true; } catch (e) { ok = false; }
+    try { window.localStorage.setItem(LOCAL_KEY, JSON.stringify(o)); return true; } catch (e) { return false; }
+  }
+  function doSave(d) {
+    var ok = storeLocal(d, S.via === 'friend' && S.friend ? S.friend : '');
     $('#l3-confirm').hidden = true;
     var res = $('#l3-res');
     if (!ok) {
       res.innerHTML = '<div class="note bad"><b>Couldn’t save here.</b> This browser’s storage is full or blocked (private mode can do that). Try <b>Download the file</b> instead.</div>';
       say('Not saved.', 'bad'); return;
     }
-    res.innerHTML = '<div class="note ok"><b>Saved in this browser.</b><div class="row"><a class="btn primary" href="demo.html?local=' + encodeURIComponent(id) + '">Open it</a><a class="btn" href="./">See all your decks on this device</a></div></div>';
+    res.innerHTML = '<div class="note ok"><b>Saved in this browser.</b><div class="row"><a class="btn primary" href="demo.html?local=' + encodeURIComponent(d.meta.id) + '">Open it</a><a class="btn" href="./">See all your decks on this device</a></div></div>';
     say('Saved in this browser.', 'ok');
   }
   $('#l3-save').onclick = function () {
@@ -763,39 +859,59 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
     var okHost = x.protocol === 'https:' || (x.protocol === 'http:' && (x.hostname === 'localhost' || x.hostname === '127.0.0.1'));
     return okHost && /\.html$/i.test(x.pathname);
   }
-  function checkFriend() {
-    var u = $('#f1-url').value.trim(), box = $('#f1-res');
-    S.friend = u; S.deckText = ''; save();
-    function bad(m) { box.innerHTML = '<div class="note bad"></div>'; $('.note', box).textContent = m; }
-    if (!validFriendUrl(u)) { bad('That doesn’t look like a deck link. It should start with https:// and end in .html.'); return; }
-    var my = ++friendSeq; box.innerHTML = '<p class="muted">Opening the link…</p>';
-    fetch(u, { cache: 'no-store' }).then(function (r) {
-      if (r.status === 404) throw new Error('404');
-      if (!r.ok) throw new Error('http ' + r.status);
+  function fetchFriendDeck(u) {
+    if (!validFriendUrl(u)) return Promise.reject(new Error('That doesn’t look like a deck link. It should start with https:// and end in .html.'));
+    return fetch(u, { cache: 'no-store' }).then(function (r) {
+      if (r.status === 404) throw new Error('That link doesn’t work anymore. Ask your friend for a new one.');
+      if (!r.ok) throw new Error('That link didn’t open (' + r.status + '). Ask your friend for a new one.');
       return r.text();
-    }).then(function (t) {
-      if (my !== friendSeq) return;
+    }, function () { throw new Error('Couldn’t reach that link. Check your connection and the address.'); }).then(function (t) {
       var m = /<script type="application\/json" id="deck-data">([\s\S]*?)<\/script>/.exec(t), r = null;
       if (m) { try { r = checkDeck(JSON.parse(m[1])); } catch (e) { r = null; } }
-      if (!r || !r.deck) { bad('That page isn’t an UnChalked deck.'); return; }
-      S.deckText = JSON.stringify(r.deck); save();
-      box.innerHTML = '<p><b>Found it.</b></p>' + summary(r.deck);
-      say('Deck found.', 'ok');
-    }).catch(function (e) {
+      if (!r || !r.deck) throw new Error('That page isn’t an UnChalked deck.');
+      return r.deck;
+    });
+  }
+  function checkFriend() {
+    var u = $('#f1-url').value.trim(), box = $('#f1-res');
+    S.friend = u; S.deckText = ''; pastedOk = false; save();
+    function bad(m) { box.innerHTML = '<div class="note bad"></div>'; $('.note', box).textContent = m; $('#f1-pastebox').hidden = false; }
+    var my = ++friendSeq; box.innerHTML = '<p class="muted">Opening the link…</p>';
+    fetchFriendDeck(u).then(function (deck) {
       if (my !== friendSeq) return;
-      if (e && e.message === '404') bad('That link doesn’t work anymore — ask your friend for a new one.');
-      else if (e && /^http/.test(e.message)) bad('That link didn’t open (' + e.message + '). Ask your friend for a new one.');
-      else bad('Couldn’t reach that link. Check your connection and the address.');
+      S.deckText = JSON.stringify(deck); save();
+      box.innerHTML = '<p><b>Found it.</b></p>' + summary(deck);
+      say('Deck found.', 'ok');
+    }).catch(function (e) { if (my === friendSeq) bad(e.message); });
+  }
+  var pastedOk = false;
+  $('#f1-use').onclick = function () {
+    var r = parseDeck($('#f1-paste').value), box = $('#f1-res');
+    if (r.error) { box.innerHTML = '<div class="note bad"></div>'; $('.note', box).textContent = r.error; return; }
+    S.deckText = JSON.stringify(r.deck); pastedOk = true; S.friend = $('#f1-url').value.trim(); save();
+    box.innerHTML = okLine(r.deck) + summary(r.deck); say('Deck found.', 'ok');
+  };
+  function autoOpen(u) {
+    S.path = 'friend'; S.via = ''; S.friend = u; S.deckText = ''; save();
+    go('open', true);
+    fetchFriendDeck(u).then(function (deck) {
+      if (!storeLocal(deck, u)) throw new Error('Couldn’t save on this device (storage is full or blocked). Try a different browser window.');
+      location.replace('demo.html?local=' + encodeURIComponent(deck.meta.id) + '&shared=1');
+    }).catch(function (e) {
+      go('F1', true);
+      var box = $('#f1-res'); box.innerHTML = '<div class="note bad"></div>'; $('.note', box).textContent = e.message;
+      $('#f1-pastebox').hidden = false;
     });
   }
   $('#f1-check').onclick = checkFriend;
   $('#f1-url').addEventListener('keydown', function (e) { if (e.key === 'Enter') checkFriend(); });
   enter.F1 = function () {
-    $('#f1-url').value = S.friend || '';
+    if (!$('#f1-url').value) $('#f1-url').value = S.friend || '';
     var d = getDeck();
-    $('#f1-res').innerHTML = (d && S.friend) ? '<p><b>Found it.</b></p>' + summary(d) : '';
+    if (d && S.friend) $('#f1-res').innerHTML = '<p><b>Found it.</b></p>' + summary(d);
+    else if (!$('#f1-res .note.bad')) $('#f1-res').innerHTML = '';
   };
-  gate.F1 = function () { return getDeck() && S.friend === $('#f1-url').value.trim() ? '' : 'Open the link first, so we can find the deck.'; };
+  gate.F1 = function () { return getDeck() && (pastedOk || S.friend === $('#f1-url').value.trim()) ? '' : 'Open the link first, so we can find the deck.'; };
   // F2
   enter.F2 = function () {
     var d = getDeck(); if (!d) { go('F1'); return; }
@@ -821,7 +937,7 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
         '<a class="btn" href="./">See all your decks on this device</a></div>' +
         '<p class="muted small">If you picked Download the file, open the file you downloaded instead. Want sync and sharing later? <button type="button" class="linkbtn" id="done-site">Set up your own site</button>.</p>';
     }
-    b.innerHTML = h;
+    b.innerHTML = h + SKILLBOX;
     var ds = $('#done-site'); if (ds) ds.onclick = function () { S.path = 'site'; go('S1'); };
   };
 
@@ -838,7 +954,7 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
   $('#startover').onclick = function () {
     stopLive(); lsDel(KEY);
     S = { path: null, step: 'start', user: '', repo: 'unchalked', checks: {}, manual: false, via: '', friend: '', deckText: '' };
-    $('#l2-text').value = ''; $('#l2-res').innerHTML = '';
+    pastedOk = false; $('#l2-text').value = ''; $('#l2-res').innerHTML = ''; $('#l2-tog').hidden = true; setCodeShown(true);
     try { history.replaceState(null, '', location.pathname); } catch (e) {}
     go('start');
   };
@@ -847,9 +963,8 @@ hr{border:0;border-top:1px solid var(--border);margin:14px 0}
   loadState(); prefetchPrompt();
   var qs = new URLSearchParams(location.search), qp = qs.get('path'), qd = qs.get('deck');
   if (qd) {
-    S.path = 'friend'; S.via = ''; S.friend = qd; S.deckText = ''; S.step = 'F1'; save();
-    go('F1', true);
-    checkFriend();
+    $('#f1-url').value = qd;
+    autoOpen(qd.trim());
   } else if (qp === 'local' || qp === 'site' || qp === 'friend') {
     S.path = qp; S.via = ''; S.friend = ''; S.deckText = '';
     S.step = qp === 'local' ? 'L1' : qp === 'site' ? 'S1' : 'F1'; save();

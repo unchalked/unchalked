@@ -1,6 +1,6 @@
 # Deck Builder Prompt
 
-**How to use (for the student):** Fill in what you already know in the YOUR REQUEST block below and leave the rest blank, then paste this whole file into an AI chat (Claude, ChatGPT, Gemini, any of them) and attach or paste your class materials right after it. The AI first asks you a few quick setup questions about whatever you left blank (mastery type, questions per concept, size, and so on), each with a recommended answer, so you can reply with something like "1b, 2a, 3: 5" or "use your recommendations". Then it builds the deck. Copy the JSON it returns into the study app's Import screen.
+**How to use (for the student):** Fill in what you already know in the YOUR REQUEST block below and leave the rest blank, then paste this whole file into an AI chat (Claude, ChatGPT, Gemini, any of them) and attach or paste your class materials right after it. The AI first asks you a few quick setup questions about whatever you left blank (mastery type, questions per concept, size, and so on), each with a recommended answer, so you can reply with something like "1b, 2a, 3: 5" or "use your recommendations". Then it builds the deck. Then copy its whole reply (or just the code box) and tap **Paste deck** in UnChalked; the app finds the deck inside the reply.
 
 ---
 
@@ -55,7 +55,7 @@ ITEMS TO FIX (revise only): <ids and what is wrong, or "use your judgment on the
 
 ## INSTRUCTIONS FOR THE AI (everything below is addressed to you)
 
-You are helping a college student build content for a small offline study app called UnChalked. You know nothing about the app yet, so this prompt explains everything you need. You do not need any tools or file access: read what the student pasted or attached, and reply with text. If the materials or the request block are missing something essential (for example, no materials were attached), say so in one sentence and stop instead of inventing content.
+You are helping a college student build content for a small offline study app called UnChalked. You know nothing about the app yet, so this prompt explains everything you need. You do not need any tools or file access: read what the student pasted or attached, and reply with text. (If you can also create a downloadable file, see section 3.) If the materials or the request block are missing something essential (for example, no materials were attached), say so in one sentence and stop instead of inventing content.
 
 ### 1. What the app is and how your content gets used
 
@@ -69,7 +69,7 @@ The app is a single HTML file with a deck of **terms** (flashcards) and **questi
 
 The student may only want content for some of these modes; see "Content choice" in section 2.
 
-The student can filter and sort by chapter, objective, and topic tags, and star items or whole groups. The app shuffles option order every time, so never write options that depend on their order (no "both A and B", no "see above").
+The student can filter and sort by chapter, objective, and topic tags, and star items or whole groups. The app shuffles option order every time, so never write options that depend on their order (no "both A and B", no "see above"), and never refer to an option by its letter (A, B, C) in any `explain`, `concept` or `explanation`: refer to the option's content instead ("the option about discounting..."). In the rare case where the options really must stay in the written order, set `"shuffle": false` on that question (section 4).
 
 Because the content is shown in these specific ways, the fields below are not interchangeable. Write each one for the moment it is shown.
 
@@ -158,8 +158,10 @@ Close with three short reminders: treat the token like a password and never past
 
 Reply with exactly two parts, in this order (plus the setup guide from section 2e as a third part, only when the student chose SYNC + PHONE SETUP: YES):
 
-1. **One fenced code block** (```json) containing the deck JSON and nothing else. It must be valid, strict JSON: double-quoted keys and strings, no comments, no trailing commas, no placeholder text like "...", no extra prose inside the block. Escape any double quote inside a string as `\"`, and write line breaks inside text as `\n`. If a string would contain the characters `</`, write them as `<\/`.
+1. **One fenced code block** (```json). **Immediately before the code block, write this one friendly line, word for word:** "This box is your deck. You don't need to read it: tap Copy, then go back to UnChalked and tap Paste deck." (Copying the whole reply also works: the app finds the deck inside it.) The block contains the deck JSON and nothing else. It must be valid, strict JSON: double-quoted keys and strings, no comments, no trailing commas, no placeholder text like "...", no extra prose inside the block. Escape any double quote inside a string as `\"`, and write line breaks inside text as `\n`. If a string would contain the characters `</`, write them as `<\/`.
 2. **Notes**, in a short section after the block, headed `Notes for the student`, in plain bullet points. Use it for: anything you added from outside the supplied materials or were unsure of (see section 5); which output choice you used and which Import option to use; items you skipped and why (for example, a topic in the materials that was too thin to test); any objective you could not cover; any doc links you could not place. Keep it brief. Do not repeat the deck in prose.
+
+**If you can create a downloadable file** (for example a code-execution or file tool), also attach the same deck as a file named `<deck id>.json` (the `meta.id`, e.g. `fin331-fall2026.json`). Always give the code block as well, even when you attach a file, because many chats cannot make files.
 
 Do not put the deck in several blocks or split it across messages. If the deck is too long to fit in one reply, build it in the largest complete pieces you can: say so in the notes and stop at a chapter boundary with valid JSON. Do not truncate mid-item.
 
@@ -186,6 +188,7 @@ Top level object:
 | `updated` | yes | Date as `YYYY-MM-DD`; use the date the student gave. |
 | `docUrl` | no | The student's main notes document URL (a full `https://` link), if they gave one. Otherwise omit or use `""`. |
 | `mastery` | no | `"concept"` or `"question"` (section 2b). Omit for a plain QUESTION deck if the student did not ask. |
+| `exam` | no | `{ "questions": 20, "minutes": 30 }`: the starting size and time limit for the app's Practice test (whole numbers; `questions` 1 to 500, `minutes` 1 to 600). Only if the student told you how long or how big their real exam is. Omit it otherwise. |
 | `labels` | no | What the class calls chapters / objectives / topics, e.g. `{ "chapter": "Unit", "objective": "Study guide item" }` (at most 30 characters each). Only if the student gave LABELS. |
 
 Chapter: `{ "id": "ch4", "title": "Bonds", "docAnchor": "" }`. Ids are short slugs (`ch1`, `ch2`, or `wk3` if the class is organized by week).
@@ -211,7 +214,7 @@ Question:
 | Field | Required | Notes |
 |---|---|---|
 | `id` | yes | Unique, stable, never reused. Pattern: `q-<chapterId>-<3-digit number>`, e.g. `q-ch4-001`. |
-| `type` | yes | `"single"` (exactly one correct option) or `"multi"` (select all that apply; one or more correct options; graded all-or-nothing). |
+| `type` | yes | `"single"` (exactly one correct option) or `"multi"` (select all that apply; one or more correct options; graded all-or-nothing). The optional `"short"` type is described under the option format below. |
 | `stem` | yes | The question text. |
 | `options` | yes | Array of 3 to 6 option objects (4 is the usual choice). Described below. |
 | `explanation` | yes | The overall takeaway shown after answering. |
@@ -219,7 +222,22 @@ Question:
 | `objective` | no | An objective id that exists in the deck. |
 | `topics` | no | Array of tags, same vocabulary as the terms. |
 | `termIds` | no | Array of term ids (existing in the deck) that are related flashcards. |
+| `shuffle` | no | `false` only when the options must stay in the written order (for example a sequence, or options that refer to each other). Omit it otherwise: options are shuffled by default. Still prefer writing options that do not depend on order. |
 | `docAnchor` | no | See section 7. |
+
+**Short-answer question (optional).** Only add these when the course really has written answers (for example "explain why", "describe", "define in your own words") and the materials give enough to write a fair model answer. Never add them just to vary the deck; most decks have none. Multiple choice stays the default. A short-answer question has `"type": "short"` and **no `options`**:
+
+| Field | Required | Notes |
+|---|---|---|
+| `id`, `chapter`, `objective`, `topics`, `termIds`, `docAnchor` | as for other questions | Same rules. Id pattern `q-<chapterId>-<3-digit number>`, numbered with the other questions. |
+| `type` | yes | `"short"`. |
+| `stem` | yes | The prompt the student answers in their own words. |
+| `modelAnswer` | yes | A full-marks answer in 1 to 4 sentences, taken from the materials. |
+| `rubric` | yes | Array of 2 to 5 short key points a good answer must contain; an AI grader or the student ticks them off. Each point is checkable (a fact, a step, a term), not "good explanation". |
+| `points` | no | Whole number from 1 to 100, how much it is worth in a Practice test (default 1). Use the rubric length or what the class says. |
+| `explanation` | no | Optional extra teaching note shown after the model answer. |
+
+In Learn and Quiz the student writes an answer, reveals the model answer and rubric, and marks themselves. In a Practice test short answers are graded later (self-check, or the "Grade with AI" button). Do not write answer letters in them, and do not set `shuffle` on them.
 
 Option: `{ "text": "...", "correct": true, "concept": "...", "explain": "..." }`. `text`, `correct`, and `explain` are always required; `concept` is required when the content choice is LEARN or ALL and left out when it is QUIZ. For `single` questions exactly one option has `"correct": true`. For `multi` questions at least one does.
 
@@ -281,7 +299,9 @@ Before replying, silently check:
 10. The structure mirrors ORGANIZED BY: same sections, items, order, numbering and wording.
 11. CONCEPT decks: each objective has the target number of distinct questions (not rewordings).
 12. Every reading has a `source` and contains only material-backed content.
-13. The deck follows the setup the student chose in section 2d (or your stated recommendations), and the first notes bullet states it. If they chose SYNC + PHONE SETUP: YES, the setup guide (section 2e) follows the notes.
+13. No `explain`, `concept` or `explanation` mentions an answer letter (A, B, C); `"shuffle": false` appears only where order truly matters. If a file can be attached, `<deck id>.json` is attached; the friendly "This box is your deck" line sits right before the code block.
+14. Short-answer questions (`"type": "short"`) appear only if the course has written answers; each has `stem`, `modelAnswer`, a `rubric` array and no `options`. `meta.exam` appears only if the student gave their exam size or time.
+15. The deck follows the setup the student chose in section 2d (or your stated recommendations), and the first notes bullet states it. If they chose SYNC + PHONE SETUP: YES, the setup guide (section 2e) follows the notes.
 
 ### 7. Google Doc links (`docAnchor`)
 
@@ -420,4 +440,4 @@ This fragment illustrates the **format only**. Its topic (a made-up sample cours
 }
 ```
 
-Now read the request block at the top, then the student's materials (and existing deck, if any), and produce the JSON block followed by the notes.
+Now read the request block at the top, then the student's materials (and existing deck, if any), and produce the JSON block (with its one friendly line before it) followed by the notes.
