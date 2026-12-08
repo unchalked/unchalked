@@ -558,7 +558,7 @@ dialog::backdrop{background:rgba(10,12,14,.5)}
    (esc) before the small inline subset is applied (fmt).
    ===================================================================== */
 var LS = 'studytool:';
-var VERSION = '5.7';
+var VERSION = '5.8';
 
 /* ---------- utilities ---------- */
 function $(sel, root) { return (root || document).querySelector(sel); }
@@ -1795,6 +1795,7 @@ VIEWS.dashboard = function () {
     if (d.terms.length && !qonly) h += '<p class="small" id="terms-line" style="margin:12px 0 0">' + tc.mastered + ' of ' + d.terms.length + ' flashcards mastered</p>' + stackBar(tc).replace('class="sbar"', 'class="sbar thin"');
     h += syncLineHtml() + '</section>';
   } else h += '<p class="mastery-big">' + c.mastered + ' of ' + all.length + ' mastered</p>' + stackBar(c) + legendHtml(c) + syncLineHtml() + '</section>';
+  h += learnResumeHtml();
   h += '<div class="tiles">' +
     tileHtml({ action: 'open-scope', mode: 'cards', name: 'Flashcards', sub: plural(d.terms.length, 'term'), icon: ICON.cards, chip: 'chip-accent', off: !d.terms.length, offTitle: 'This deck has no terms' }) +
     tileHtml({ action: 'open-scope', mode: 'learn', name: 'Learn', sub: plural(d.questions.length, 'question') + ' · hints', icon: ICON.learn, chip: 'chip-ok', off: !d.questions.length, offTitle: 'This deck has no questions' }) +
@@ -1888,7 +1889,7 @@ VIEWS.scope = function () {
   var sItems = scopeItems(sc), n = sItems.length;
   var perOn = (sc.mode === 'learn' || sc.mode === 'quiz') && perAvail(), readOn = sc.mode === 'learn' && sItems.some(function (q) { return !!readingLo(q); });
   var nPer = perOn && sc.per > 0 ? pickPerConcept(sItems, sc.per, false).length : n;
-  var h = '<div class="view-head"><p class="eyebrow">New session</p><h1 id="view-title" tabindex="-1">What do you want to study?</h1></div>';
+  var h = '<div class="view-head"><p class="eyebrow">New session</p><h1 id="view-title" tabindex="-1">What do you want to study?</h1></div>' + (sc.mode === 'learn' ? learnResumeHtml() : '');
   h += '<fieldset><legend>Mode</legend><div class="seg" role="radiogroup">' + [['cards', 'Flashcards', d.terms.length], ['learn', 'Learn', d.questions.length], ['quiz', 'Quiz', d.questions.length], ['match', 'Match', d.terms.length]].map(function (m) {
     return '<label><input type="radio" name="sc-mode" id="sc-mode-' + m[0] + '" value="' + m[0] + '" data-change="scope-mode"' + (sc.mode === m[0] ? ' checked' : '') + (m[2] ? '' : ' disabled') + '><span>' + m[1] + (m[2] ? '' : ' (none)') + '</span></label>';
   }).join('') + '</div><p class="small muted" style="margin-top:8px">' + ({ cards: 'Flip through terms and definitions.', learn: 'Try each question first; a hint button reveals what every option is about. Missed questions come back.', quiz: 'Test yourself with no hints, then see your score.', match: 'Pair terms with definitions against the clock (up to 6 pairs). A warm-up: nothing is recorded in your progress.' })[sc.mode] + '</p>' +
@@ -1950,7 +1951,7 @@ function startFromScope() {
   var readings = readOn && !!sc.readings;
   startSession(sc.mode, items.map(function (it) { return { id: it.id, kind: sc.mode === 'cards' ? 'term' : 'q' }; }),
     { shuffle: sc.shuffle, size: +sc.size, direction: sc.direction, feedback: sc.feedback, typeAnswer: sc.typeAnswer, label: label.join(' · '),
-      readings: readings, byConcept: sc.mode === 'learn' && (readings || masteryMode() === 'concept') });
+      readings: readings, byConcept: sc.mode === 'learn' && (readings || masteryMode() === 'concept'), save: true });
 }
 
 /* =====================================================================
@@ -1976,10 +1977,45 @@ function startSession(mode, items, o) {
   S.session = { mode: mode, queue: queue, pos: 0, initial: list.length,
     label: o.label || '', feedback: o.feedback || 'immediate', direction: o.direction || 'term', typeAnswer: !!o.typeAnswer,
     sectioned: mode === 'learn' && !!o.byConcept, roundLo: null, requeues: {}, first: {}, last: {}, slotLast: {}, round: 1, roundN: 0, roundLog: [], checkpoint: null, answers: [], logged: false, cur: null, startedAt: Date.now(),
-    concept: masteryMode() === 'concept', rollNow: 0, rollPop: 0, wrongLo: {}, nudged: {}, review: [] };
+    concept: masteryMode() === 'concept', rollNow: 0, rollPop: 0, wrongLo: {}, nudged: {}, review: [], saveable: mode === 'learn' && !!o.save };
   prepCurrent();
   go('session');
   return true;
+}
+/* v5.7: Learn (started from the setup screen) remembers its place on this device, so leaving and coming back picks up where you stopped */
+var LEARN_SAVE = ['queue', 'pos', 'initial', 'label', 'feedback', 'direction', 'typeAnswer', 'sectioned', 'requeues', 'slotLast', 'round', 'wrongLo', 'nudged'];
+function learnKey() { return LS + S.deck.meta.id + ':learn'; }
+function saveLearn(s) {
+  if (!s || !s.saveable || !s.cur) return;
+  var e = s.queue[s.pos], o = { v: 1, at: Date.now(), loNow: e && e.kind === 'read' ? e.lo : entryLo(e), cleared: sessionProgress(s).cleared };
+  LEARN_SAVE.forEach(function (k) { o[k] = s[k]; });
+  store.setJSON(learnKey(), o);
+}
+function clearLearn() { store.del(learnKey()); }
+function loadLearn() {
+  var o = store.getJSON(learnKey());
+  if (!isObj(o) || o.v !== 1 || !Array.isArray(o.queue) || !isInt(o.pos, 0, 1e6) || !isInt(o.initial, 1, 1e6)) return null;
+  o.queue = o.queue.map(function (e) { return isObj(e) ? e : { kind: 'q', id: '' }; });
+  return o.queue.slice(o.pos).some(entryOk) ? o : null;
+}
+function resumeLearn() {
+  var o = loadLearn(); if (!o) { clearLearn(); toast('There is nothing to pick up.'); render(); return; }
+  if (S.session && S.session.answers.length && !S.session.logged) logSession(S.session);
+  var ob = function (v) { return isObj(v) ? v : {}; };
+  S.session = { mode: 'learn', queue: o.queue, pos: o.pos, initial: o.initial, label: typeof o.label === 'string' ? o.label : '', feedback: o.feedback === 'end' ? 'end' : 'immediate',
+    direction: o.direction || 'term', typeAnswer: !!o.typeAnswer, sectioned: !!o.sectioned, roundLo: null, requeues: ob(o.requeues), first: {}, last: {}, slotLast: ob(o.slotLast),
+    round: isInt(o.round, 1, 1e5) ? o.round : 1, roundN: 0, roundLog: [], checkpoint: null, answers: [], logged: false, cur: null, startedAt: Date.now(),
+    concept: masteryMode() === 'concept', rollNow: 0, rollPop: 0, wrongLo: ob(o.wrongLo), nudged: ob(o.nudged), review: [], saveable: true };
+  prepCurrent();
+  if (!S.session.cur) { S.session = null; clearLearn(); toast('There is nothing to pick up.'); render(); return; }
+  go('session'); toast('Picked up where you left off.');
+}
+function learnResumeHtml() {
+  var o = loadLearn(); if (!o) return '';
+  var lo = o.loNow && S.idx.obj[o.loNow], done = isInt(o.cleared, 0, 1e6) ? Math.min(o.cleared, o.initial) : 0;
+  return '<section class="card" id="learn-resume"><p class="eyebrow">Learn</p><p style="margin:4px 0 10px"><strong>Pick up where you left off</strong><br><span class="small muted">Round ' + (isInt(o.round, 1, 1e5) ? o.round : 1) +
+    (lo ? ' · ' + esc(short(lo.text, 60)) : '') + (o.label ? ' · ' + esc(short(o.label, 60)) : '') + ' · ' + done + ' of ' + o.initial + ' cleared</span></p>' +
+    '<div class="actions"><button class="btn primary" data-action="learn-resume" id="btn-learn-resume">Continue Learn</button><button class="btn ghost" data-action="learn-discard" id="btn-learn-discard">Start over</button></div></section>';
 }
 /* v5.6: a question keeps its option order when the author says so (shuffle: false), when an option points at other options
    ("Both A and B", "A and C only", "Neither A nor B", "All of the above except C"), or when the feedback talks about answer letters.
@@ -2139,7 +2175,7 @@ function next() {
   s.pos++;
   prepCurrent();
   if (cur && cur.outcome && s.mode === 'quiz' && s.answers.length % ROUND === 0) sessionSync('round');   /* Quiz has no checkpoints: every 7 answers instead */
-  if (!s.cur) { finishSession(); return; }
+  if (!s.cur) { if (s.saveable) clearLearn(); finishSession(); return; }
   var rs = roundSize(s), nx = s.queue[s.pos];
   /* Learn in reading/concept order: a round also ends when one section's questions are done, so the next round never starts midway into another section */
   var secEnd = s.sectioned && s.roundN > 0 && s.roundLo != null && nx && (nx.kind === 'read' || (!nx.rq && entryLo(nx) !== s.roundLo));
@@ -2151,6 +2187,7 @@ function next() {
     s.round++; s.roundN = 0; s.roundLog = []; s.roundLo = null;
     sessionSync('round');
   }
+  saveLearn(s);
   S.focus = sessionFocus(); render();
   if (s.checkpoint) { var cp = s.checkpoint; announce('Round ' + cp.round + ' done: ' + cp.right + ' right, ' + cp.soft + ' not counted, ' + cp.wrong + ' missed.'); }   /* focus lands on the button, so say what the screen is */
 }
@@ -3770,6 +3807,7 @@ var A = {
   'confirm-ok': function () { var cb = confirmCb; confirmCb = null; closeModal(); if (cb) cb(); },
   'show-report': showReport,
   'dismiss-report': function () { S.reportDismissed = true; renderBanners(); },
+  'learn-resume': resumeLearn, 'learn-discard': function () { clearLearn(); toast('Learn will start from the beginning.'); render(); },
   'open-scope': function (el) { openScope({ mode: el.dataset.mode, chapters: el.dataset.chapter ? [el.dataset.chapter] : [], status: el.dataset.status }); },
   'scope-start': startFromScope,
   'scope-clear': function () { S.scope.chapters = []; S.scope.objectives = []; S.scope.topics = []; render(); },
